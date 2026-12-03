@@ -57,7 +57,8 @@ import { useVideoState } from './use-video-state'
 import { resolveFit, useElementSize, usePictureArea, useVideoDimensions, videoLayout } from './video-fit'
 import { useLumioConfig } from '@/features/admin/branding'
 import { BreakReminder } from './break-reminder'
-import { noteWatched, setVideoPauseHandler, sleepsAfterVideo } from './watch-timers'
+import { UpNext } from './up-next'
+import { noteWatched, setVideoPauseHandler, sleepsAfterVideo, useVideoSleepTimer } from './watch-timers'
 
 const PROGRESS_INTERVAL_MS = 10_000
 /** Seconds of video that count as "enough buffered" for the loading percentage. */
@@ -70,6 +71,8 @@ const START_TOLERANCE_TICKS = 100_000_000
 const END_SLACK_TICKS = 20_000_000
 /** If the start position is never reached (e.g. beyond the end), trust the element's clock after this long. */
 const START_FALLBACK_MS = 15_000
+/** Seeking back this far from the end takes an offered "next episode" away again. */
+const UP_NEXT_CLEAR_SECONDS = 10
 /** Clicks this soon after the controls appeared belong to the tap that showed them. */
 const SHOW_GRACE_MS = 400
 /** Share of the loading ring each startup milestone is worth. */
@@ -239,6 +242,11 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   const playNext = useCallback(() => {
     if (next?.Id) void navigate(`/play/${next.Id}`, { replace: true, state: { continuing: true } satisfies ContinuingState })
   }, [next, navigate])
+  // "Next episode" with a countdown (see UpNext): offered over the credits, or once the episode has ended. Turned away
+  // ("watch credits"), it stays away until the credits start again or the episode ends.
+  const [upNext, setUpNext] = useState<'credits' | 'ended' | null>(null)
+  const [upNextDismissed, setUpNextDismissed] = useState(false)
+  const sleepTimer = useVideoSleepTimer()
   // Playback speed: starts at the default from the settings; a SyncPlay group always plays at normal speed.
   const [rate, setRate] = useState(settings.playbackRate)
   const effectiveRate = syncActive ? 1 : rate
@@ -284,16 +292,29 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   })
 
   const lastEnded = useRef(0)
-  const handleEnded = useEffectEvent(() => {
+  /** `immediate`: straight on to the next one (credits skipped automatically), without the "next episode" countdown. */
+  const handleEnded = useEffectEvent((immediate = false) => {
     // The end can be noticed more than once (the element's event, a stream breaking off in its last seconds).
     if (Date.now() - lastEnded.current < 3000) return
     lastEnded.current = Date.now()
     // Watched to the end: a copy stored ahead has done its job (episodes are rarely watched twice); downloads stay.
     if (isVideoCached(id) && !isVideoPinned(id)) void forgetVideo(id)
     // The sleep timer was set to the end of this video: it stops here instead of going on.
-    if (!isAudio && sleepsAfterVideo()) return
+    // (Turned away too, or the credits still running would offer the next episode as soon as the timer is done.)
+    if (!isAudio && sleepsAfterVideo()) {
+      setUpNext(null)
+      setUpNextDismissed(true)
+      return
+    }
     // In a group the server advances the queue for everyone; each member doing it would race.
-    if (autoplayNext && !syncActive) playNext()
+    if (syncActive) return
+    // A video with a next episode offers it with a countdown (or, without autoplay, as a button to press).
+    if (!isAudio && next?.Id && !immediate) {
+      setUpNextDismissed(false)
+      setUpNext('ended')
+      return
+    }
+    if (autoplayNext) playNext()
   })
 
   // Wire the stream into the <video> element and report playback to Jellyfin.
@@ -565,7 +586,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     }
   }, [state.paused, activity, settings.pauseSpotlightSeconds])
   const panelOpen = settingsOpen || episodesOpen
-  const spotlightVisible = spotlightArmed && state.paused && !state.waiting && !panelOpen && breakDue === null
+  const spotlightVisible = spotlightArmed && state.paused && !state.waiting && !panelOpen && breakDue === null && !upNext
   const controlsVisible = (awake || state.paused || panelOpen) && !spotlightVisible
   // When the controls last appeared (see the click guard on them).
   const shownAt = useRef(0)
@@ -924,7 +945,8 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   const skipSegment = (segment: Segment) => (runsToEnd(segment) ? playNext() : seek(segment.end))
   const autoSkip = useEffectEvent((segment: Segment) => {
     // Skipped automatically, it ends the episode as the end itself would: the autoplay setting and sleep timer apply.
-    if (runsToEnd(segment)) handleEnded()
+    // Credits set to be skipped are skipped at once, without the "next episode" countdown.
+    if (runsToEnd(segment)) handleEnded(true)
     else seek(segment.end)
   })
   useEffect(() => {
@@ -932,6 +954,24 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     autoSkipped.current.add(activeSegment.id)
     autoSkip(activeSegment)
   }, [activeSegment, segmentAction])
+
+  // The credits have begun (an outro that runs to the end): offer the next episode, unless the sleep timer stops after
+  // this one. Seeking back out of them takes the offer away again and forgets that it was turned away.
+  // (Adjusted while rendering, as with the intro above: it follows the clock, nothing outside React.)
+  const inCredits = !isAudio && !!outro && runsToEnd(outro) && state.currentTime >= outro.start
+  const backFromEnd = state.duration > 0 && state.currentTime < state.duration - UP_NEXT_CLEAR_SECONDS
+  if (inCredits) {
+    if (!upNext && !upNextDismissed && !sleepTimer.endOfVideo) setUpNext('credits')
+    // Back into the credits after the end: the countdown holds again while they are paused.
+    if (upNext === 'ended' && backFromEnd) setUpNext('credits')
+  } else {
+    if (upNext === 'credits' || (upNext === 'ended' && backFromEnd)) setUpNext(null)
+    if (upNextDismissed && backFromEnd) setUpNextDismissed(false)
+  }
+  const dismissUpNext = () => {
+    setUpNextDismissed(true)
+    setUpNext(null)
+  }
 
   // Opened directly (no in-app history): fall back to the detail page instead of leaving the app.
   const goBack = useCallback(
@@ -1164,7 +1204,20 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
 
       {!isAudio && <PauseSpotlight item={item.data} visible={spotlightVisible && !appPip} />}
 
-      {activeSegment && segmentAction === 'AskToSkip' && (
+      {/* Over the credits, "next episode" takes the place of "skip credits". */}
+      {upNext && next?.Id && (
+        <UpNext
+          // In the app's picture in picture only the picture shows, but the countdown still runs and goes on.
+          hidden={appPip}
+          countdown={autoplayNext}
+          hold={upNext === 'credits' && state.paused}
+          ended={upNext === 'ended'}
+          onPlay={playNext}
+          onDismiss={dismissUpNext}
+        />
+      )}
+
+      {activeSegment && segmentAction === 'AskToSkip' && !upNext && (
         <Button
           variant="secondary"
           className="absolute bottom-[4.75rem] right-4 z-20 animate-in fade-in-0 slide-in-from-right-4 duration-300 sm:right-8"
@@ -1304,6 +1357,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
             setSettingsOpen((open) => !open)
           }}
           onNext={next ? playNext : undefined}
+          nextItem={next}
           onTogglePip={pipSupported && !isAudio ? togglePip : undefined}
           pip={pip}
           pictureArea={pictureArea}

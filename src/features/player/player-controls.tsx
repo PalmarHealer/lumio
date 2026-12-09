@@ -22,10 +22,17 @@ import {
   IconVolume2,
   IconVolume3,
 } from '@tabler/icons-react'
+import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
+import { FadeImage } from '@/components/media/fade-image'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
-import { formatClock } from '@/lib/format'
+import { useAuthedSession } from '@/features/auth/session'
+import { playMessages } from '@/features/items/messages'
+import { episodeCode } from '@/features/items/play-target'
+import { formatClock, plainText } from '@/lib/format'
 import { useMessages } from '@/lib/i18n'
+import { landscapeImageUrl } from '@/lib/images'
+import { useLocalizedItem } from '@/lib/localized'
 import { cn } from '@/lib/utils'
 import { controlsMessages } from './messages'
 import { SeekBar } from './seek-bar'
@@ -57,6 +64,8 @@ interface PlayerControlsProps {
   onToggleSettings?: () => void
   /** Set when something follows (next episode / track). */
   onNext?: () => void
+  /** What `onNext` plays; an episode is previewed when the button is pointed at. */
+  nextItem?: BaseItemDto | null
   /** Omitted when the browser has no picture-in-picture (or the item no picture). */
   onTogglePip?: () => void
   pip?: boolean
@@ -86,11 +95,14 @@ export function PlayerControls({
   onToggleEpisodes,
   onToggleSettings,
   onNext,
+  nextItem,
   onTogglePip,
   pip,
   touch,
 }: PlayerControlsProps) {
   const t = useMessages(controlsMessages)
+  const playT = useMessages(playMessages)
+  const nextIsEpisode = nextItem?.Type === 'Episode'
   const showRemaining = useRemainingTime()
   const silent = state.muted || state.volume === 0
   const BackIcon = BACK_ICONS[skipBackSeconds as keyof typeof BACK_ICONS] ?? IconRewindBackward10
@@ -116,9 +128,21 @@ export function PlayerControls({
           </>
         )}
         {onNext && (
-          <Button variant="ghost" size={touch ? 'icon-lg' : 'icon'} aria-label={t.next} title={t.next} onClick={onNext}>
-            <IconPlayerSkipForward />
-          </Button>
+          // Episodes: pointing at the button shows which one comes next (picture, number, title, summary).
+          <div className="group/next relative">
+            <Button
+              variant="ghost"
+              size={touch ? 'icon-lg' : 'icon'}
+              // Episodes are named (the preview card is only seen, not read out).
+              aria-label={nextIsEpisode && nextItem ? [t.nextEpisode, nextEpisodeName(nextItem, playT.special)].filter(Boolean).join(': ') : t.next}
+              // The preview names it for episodes; a track keeps the plain tooltip.
+              title={nextIsEpisode ? undefined : t.next}
+              onClick={onNext}
+            >
+              <IconPlayerSkipForward />
+            </Button>
+            {nextItem && nextIsEpisode && !touch && <NextEpisodePreview episode={nextItem} />}
+          </div>
         )}
 
         <div className={cn('group/volume flex items-center', touch && 'hidden')}>
@@ -198,6 +222,43 @@ export function PlayerControls({
             {fullscreen ? <IconMinimize /> : <IconMaximize />}
           </Button>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** "S2 · E1 — Title". */
+function nextEpisodeName(episode: BaseItemDto, special: string) {
+  return [episodeCode(episode, special), episode.Name].filter(Boolean).join(' — ')
+}
+
+/** Above the "next" button while it is pointed at or focused: the episode it plays, as streaming services show it. */
+function NextEpisodePreview({ episode: jellyfinEpisode }: { episode: BaseItemDto }) {
+  const t = useMessages(controlsMessages)
+  const playT = useMessages(playMessages)
+  const { api } = useAuthedSession()
+  const episode = useLocalizedItem(jellyfinEpisode)
+  const thumb = landscapeImageUrl(api, episode, { fillWidth: 480 })
+  const heading = nextEpisodeName(episode, playT.special)
+  const overview = plainText(episode.Overview)
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'pointer-events-none invisible absolute bottom-full left-0 mb-3 w-80 max-w-[calc(100vw-2rem)] translate-y-1 overflow-hidden rounded-lg bg-neutral-900/95 opacity-0 shadow-2xl ring-1 ring-white/10 backdrop-blur-sm transition-[opacity,translate,visibility] duration-200',
+        'group-hover/next:visible group-hover/next:translate-y-0 group-hover/next:opacity-100',
+        'group-has-[:focus-visible]/next:visible group-has-[:focus-visible]/next:translate-y-0 group-has-[:focus-visible]/next:opacity-100',
+      )}
+    >
+      <p className="px-3 pt-2.5 pb-2 text-sm font-semibold">{t.nextEpisode}</p>
+      {thumb && (
+        <div className="aspect-video w-full bg-white/10">
+          <FadeImage src={thumb} alt="" className="size-full object-cover" />
+        </div>
+      )}
+      <div className="space-y-1 p-3">
+        {heading && <p className="line-clamp-2 text-sm font-medium">{heading}</p>}
+        {overview && <p className="line-clamp-3 text-xs text-white/70">{overview}</p>}
       </div>
     </div>
   )

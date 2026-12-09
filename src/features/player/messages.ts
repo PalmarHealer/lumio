@@ -49,6 +49,7 @@ export const controlsMessages = defineMessages({
     skipBack: (seconds: number) => `${seconds} Sekunden zurück`,
     skipForward: (seconds: number) => `${seconds} Sekunden vor`,
     next: 'Nächste',
+    nextEpisode: 'Nächste Folge',
     unmute: 'Ton an',
     mute: 'Stumm',
     volume: 'Lautstärke',
@@ -67,6 +68,7 @@ export const controlsMessages = defineMessages({
     skipBack: (seconds: number) => `Back ${seconds} seconds`,
     skipForward: (seconds: number) => `Forward ${seconds} seconds`,
     next: 'Next',
+    nextEpisode: 'Next episode',
     unmute: 'Unmute',
     mute: 'Mute',
     volume: 'Volume',
@@ -77,6 +79,19 @@ export const controlsMessages = defineMessages({
     fullscreen: 'Full screen',
     exitFullscreen: 'Exit full screen',
     position: 'Position',
+  },
+})
+
+export const upNextMessages = defineMessages({
+  de: {
+    nextEpisode: 'Nächste Folge',
+    watchCredits: 'Abspann ansehen',
+    cancel: 'Abbrechen',
+  },
+  en: {
+    nextEpisode: 'Next episode',
+    watchCredits: 'Watch credits',
+    cancel: 'Cancel',
   },
 })
 

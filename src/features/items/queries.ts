@@ -545,7 +545,7 @@ export function useNextItem(item: BaseItemDto | undefined) {
     queryKey: ['next-episode', session.userId, item?.Id],
     enabled: isEpisode,
     queryFn: async () =>
-      (await getShowApi(api).getEpisodes({ seriesId: item!.SeriesId!, userId: session.userId, startItemId: item!.Id, limit: 2 })).data.Items?.[1] ?? null,
+      (await getShowApi(api).getEpisodes({ seriesId: item!.SeriesId!, userId: session.userId, startItemId: item!.Id, limit: 2, fields: [ItemFields.Overview] })).data.Items?.[1] ?? null,
   })
   if (isTrack) {
     const list = tracks.data ?? []

@@ -395,25 +395,40 @@ function applyVolume() {
   }
 }
 
+/** Ends the fade under way at once, at its target (the page was hidden meanwhile). */
+let finishFade: (() => void) | null = null
+
 /**
- * Fades to `to` and then calls `done`. Steps follow the clock, so a throttled timer (a hidden window) only makes the
- * fade coarser, never longer than it should be.
+ * Fades to `to` and then calls `done`. Steps follow the clock, so a late tick never makes the fade longer. A hidden
+ * page (Lumio's Android app in the background or on the lock screen, the desktop window minimized or in the tray, a
+ * background tab) gets its timers held back, on Android often until it is shown again: a fade there would keep a
+ * track silent (play from the notification or the OS overlay "did nothing" until the app was opened) or still
+ * playing. There the change happens at once, also for a fade that is under way when the page goes hidden.
  */
 function fade(to: number, ms: number, done?: () => void) {
   window.clearInterval(fadeTimer)
   const from = fadeLevel
   const start = performance.now()
-  const step = () => {
-    const t = Math.min(1, (performance.now() - start) / ms)
+  const step = (end = false) => {
+    const t = end ? 1 : Math.min(1, (performance.now() - start) / ms)
     // Eased: gentle at both ends.
     fadeLevel = from + (to - from) * (t * t * (3 - 2 * t))
     applyVolume()
     if (t < 1) return
     window.clearInterval(fadeTimer)
+    finishFade = null
     done?.()
   }
-  fadeTimer = window.setInterval(step, 16)
+  finishFade = () => step(true)
+  if (document.visibilityState === 'hidden') return void step(true)
+  fadeTimer = window.setInterval(() => step(), 16)
   step()
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') finishFade?.()
+  })
 }
 
 /** Whether a pause is fading out (still audible, but as good as paused). */
@@ -422,6 +437,7 @@ let fadingOut = false
 /** Ends a fade at once at full volume (a new track, a stop). */
 function unfade() {
   window.clearInterval(fadeTimer)
+  finishFade = null
   fadingOut = false
   fadeLevel = 1
   applyVolume()
@@ -448,6 +464,7 @@ function fadeIn() {
   wakeContext()
   if (element.paused) {
     window.clearInterval(fadeTimer)
+    finishFade = null
     fadeLevel = 0
     applyVolume()
     void element.play().catch(() => unfade())
@@ -1071,9 +1088,11 @@ export const music = {
   pause() {
     fadeOut()
   },
-  /** Goes on if paused (a remote "unpause"). */
+  /** Goes on if paused or fading out, never pauses (a remote's "unpause", the OS's play button). */
   resume() {
-    if (state.index >= 0 && !state.playing) music.toggle()
+    if (!audio || state.index < 0) return
+    if (pendingStart !== null) return void go(state.index, pendingStart, 'appload')
+    if (audio.paused || fadingOut) fadeIn()
   },
   /** Sets repeat (a remote's command). */
   setRepeat(mode: RepeatMode) {
@@ -2575,7 +2594,8 @@ function updateMediaSession() {
 }
 
 const SESSION_HANDLERS: SessionHandlers = {
-  play: () => music.toggle(),
+  // Play only ever plays: a "play" while already playing (a headset, KDE Connect after a call) must not pause.
+  play: () => music.resume(),
   pause: () => music.pause(),
   nexttrack: () => music.next(),
   previoustrack: () => music.previous(),

@@ -369,6 +369,13 @@ function addInto(target: Map<string, number>, source: Map<string, number>, weigh
   for (const [key, value] of source) target.set(key, (target.get(key) ?? 0) + value * weight)
 }
 
+/** How many of the best loved artists are in the daily mixes every day; of the rest, this share on a given day. */
+const DAILY_CORE = 30
+const DAILY_PICK_SHARE = 0.5
+/** An artist's light on a day: between these (times their affinity). */
+const DAILY_SPOT_MIN = 0.35
+const DAILY_SPOT_SPAN = 1.3
+
 function dailyMixes(context: Context, sound: SoundData, index: ArtistIndex): MixPlaylist[] {
   const { tracks, model, now, userId, t, timeZone } = context
   const vectors = genreVectors(index, tracks, sound)
@@ -382,13 +389,22 @@ function dailyMixes(context: Context, sound: SoundData, index: ArtistIndex): Mix
     return Math.min(1, 0.7 * sounds + 0.9 * (heard.length ? sum(heard) / heard.length : 0))
   }
   const phase = new Set(model.phaseArtists)
-  // The artists the listener really knows: some songs heard, loved enough.
-  const loved = [...index.values()]
+  const day = localDate(now, timeZone)
+  // Today's light on each artist (the same all day, on every device; another tomorrow): who leads the mixes, and how
+  // much of them there is. Without it the groups and their artists were the same every day, only the songs changed.
+  const spotlight = (id: string) => DAILY_SPOT_MIN + DAILY_SPOT_SPAN * seeded(`${userId}:daily-spot:${day}:${id}`)()
+  // The artists the listener really knows: some songs heard, loved enough. The best loved always; of the rest, a
+  // different part every day, so artists further down come up too.
+  const ranked = [...index.values()]
     .filter((entry) => model.artist(entry.id) > 0 || phase.has(entry.id))
     .map((entry) => ({ ...entry, known: entry.tracks.filter(model.known).length, affinity: model.artist(entry.id) + (phase.has(entry.id) ? 0.5 : 0) }))
     .filter((entry) => entry.known >= 2 && entry.affinity > 0.15)
     .sort((a, b) => b.affinity - a.affinity)
+  const loved = [...ranked.slice(0, DAILY_CORE), ...ranked.slice(DAILY_CORE).filter((entry) => seeded(`${userId}:daily-pick:${day}:${entry.id}`)() < DAILY_PICK_SHARE)]
     .slice(0, 80)
+    // The groups form around today's order: whoever is in the light opens a group.
+    .map((entry) => ({ ...entry, today: entry.affinity * spotlight(entry.id) }))
+    .sort((a, b) => b.today - a.today)
   if (loved.length < 3) return []
 
   // Greedy clustering: each artist joins the group it sounds most like, or opens a new one (up to six).
@@ -399,17 +415,18 @@ function dailyMixes(context: Context, sound: SoundData, index: ArtistIndex): Mix
     if (best && (best.similarity >= 0.3 || (clusters.length >= MAX_DAILY_MIXES && best.similarity > 0))) {
       best.cluster.artists.push(artist)
       addInto(best.cluster.centroid, vector, artist.affinity)
-      best.cluster.score += artist.affinity + (phase.has(artist.id) ? 1 : 0)
+      best.cluster.score += artist.today + (phase.has(artist.id) ? 1 : 0)
     } else if (clusters.length < MAX_DAILY_MIXES) {
       const centroid = new Map<string, number>()
       addInto(centroid, vector, artist.affinity)
-      clusters.push({ artists: [artist], centroid, score: artist.affinity + (phase.has(artist.id) ? 1 : 0) })
+      clusters.push({ artists: [artist], centroid, score: artist.today + (phase.has(artist.id) ? 1 : 0) })
     }
   }
   // Groups too small for a mix of their own are left out (their artists still turn up as neighbours).
   const groups = clusters.filter((cluster) => cluster.artists.length >= 2 && sum(cluster.artists.map((artist) => artist.known)) >= 12).sort((a, b) => b.score - a.score)
-  const day = localDate(now, timeZone)
   const used = new Set<string>()
+  // A song's light: its artists' best today.
+  const lit = (track: Track) => Math.max(DAILY_SPOT_MIN, ...artistIdsOf(track).map(spotlight))
   return groups.map((group, i) => {
     const ids = new Set(group.artists.map((artist) => artist.id))
     const own = group.artists.flatMap((artist) => artist.tracks)
@@ -417,21 +434,28 @@ function dailyMixes(context: Context, sound: SoundData, index: ArtistIndex): Mix
     for (const entry of index.values()) {
       if (ids.has(entry.id)) continue
       const similarity = belonging(entry.id, group)
-      if (similarity >= 0.35) neighbours.push({ entry, similarity })
+      // Every day other neighbours (the closest most often): what's tried out next to the group changes.
+      if (similarity >= 0.35 && seeded(`${userId}:daily-near:${day}:${entry.id}`)() < 0.35 + similarity * 0.5) neighbours.push({ entry, similarity })
     }
     const similarity = new Map(neighbours.flatMap(({ entry, similarity }) => entry.tracks.map((track) => [track.Id, similarity])))
     const mixed = assemble(
       [
         // A third of what the listener played in a year were songs new to them, most by artists they knew: so a fifth
         // deep cuts and a fifth from nearby.
-        { tracks: own.filter(model.known), weight: model.love, share: 0.6 },
-        { tracks: own.filter((track) => !model.known(track)), weight: model.novelty, share: 0.2 },
-        { tracks: neighbours.flatMap(({ entry }) => entry.tracks), weight: (track) => (model.known(track) ? 0.5 * model.love(track) : model.novelty(track)) * (similarity.get(track.Id) ?? 0), share: 0.2 },
+        // More tried out than before (the same artists every day got old): half known, half new to the listener.
+        { tracks: own.filter(model.known), weight: (track) => model.love(track) * lit(track), share: 0.5 },
+        { tracks: own.filter((track) => !model.known(track)), weight: (track) => model.novelty(track) * lit(track), share: 0.2 },
+        {
+          tracks: neighbours.flatMap(({ entry }) => entry.tracks),
+          weight: (track) => (model.known(track) ? 0.5 * model.love(track) : model.novelty(track)) * (similarity.get(track.Id) ?? 0) * lit(track),
+          share: 0.3,
+        },
       ],
-      // A song in one daily mix isn't in the next.
-      { size: DAILY_SIZE, seed: `${userId}:daily:${i}:${day}`, exclude: used, maxPerArtist: 7 },
+      // A song in one daily mix isn't in the next; fewer songs per artist, so more artists.
+      { size: DAILY_SIZE, seed: `${userId}:daily:${i}:${day}`, exclude: used, maxPerArtist: 5 },
     )
     for (const track of mixed) used.add(track.Id)
+    // Named after today's leading artists (the group's order is today's, see above).
     const lead = group.artists[0]!
     return {
       slug: `daily-${i + 1}`,

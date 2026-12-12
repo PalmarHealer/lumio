@@ -56,6 +56,12 @@ export function lyricsSearch(url: string, key: string, index: string): LyricsSea
     }))
 
   const indexed = new Set<string>()
+
+  // What a query found lately (the same for everyone: visibility is checked afterwards): typing back and forth, or a
+  // second person searching the same line, needs no round trip to Meilisearch. New lyrics empty it.
+  const CACHE_MS = 10 * 60 * 1000
+  const CACHE_SIZE = 500
+  const found = new Map<string, { at: number; hits: Array<{ id: string; snippet: string }> }>()
   let loading: Promise<void> | null = null
   const load = () =>
     (loading ??= (async () => {
@@ -82,8 +88,12 @@ export function lyricsSearch(url: string, key: string, index: string): LyricsSea
       await ready()
       await request('POST', `/indexes/${index}/documents`, entries)
       for (const entry of entries) indexed.add(entry.id)
+      found.clear()
     },
     async search(query, limit) {
+      const key = `${limit}:${query.toLowerCase().replace(/\s+/g, ' ')}`
+      const cached = found.get(key)
+      if (cached && Date.now() - cached.at < CACHE_MS) return cached.hits
       await ready()
       const response = await request('POST', `/indexes/${index}/search`, {
         q: query,
@@ -100,7 +110,12 @@ export function lyricsSearch(url: string, key: string, index: string): LyricsSea
       })
       if (response.status === 404) return []
       const result = (await response.json()) as { hits?: Array<{ id: string; _formatted?: { text?: string } }> }
-      return (result.hits ?? []).map((hit) => ({ id: hit.id, snippet: (hit._formatted?.text ?? '').replace(/\n+/g, ' / ') }))
+      const hits = (result.hits ?? []).map((hit) => ({ id: hit.id, snippet: (hit._formatted?.text ?? '').replace(/\n+/g, ' / ') }))
+      found.delete(key)
+      found.set(key, { at: Date.now(), hits })
+      // The oldest out (a Map keeps the order things went in).
+      if (found.size > CACHE_SIZE) found.delete(found.keys().next().value!)
+      return hits
     },
   }
 }

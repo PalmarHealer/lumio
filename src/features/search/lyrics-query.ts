@@ -12,6 +12,8 @@ export function useLyricsSearch(term: string) {
   return useQuery({
     queryKey: ['lyrics-search', session.userId, term],
     enabled,
+    // Typing back to an earlier term shows its songs at once.
+    staleTime: 10 * 60 * 1000,
     placeholderData: (previous) => previous,
     queryFn: async () => {
       const response = await lumioFetch(`/music/lyrics-search?${new URLSearchParams({ q: term })}`).catch(() => null)

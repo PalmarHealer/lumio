@@ -605,16 +605,42 @@ const SEARCH_TYPES: Record<AppMode, BaseItemKind[]> = {
   listen: [BaseItemKind.MusicArtist, BaseItemKind.MusicAlbum, BaseItemKind.Audio, BaseItemKind.AudioBook, BaseItemKind.Playlist],
 }
 
+/** How long search results count as fresh: typing back to an earlier term shows its results at once. */
+const SEARCH_STALE_MS = 5 * 60 * 1000
+const AFFINITY_STALE_MS = 30 * 60 * 1000
+
+/** The affinity as last loaded, kept on the device: the first search after opening ranks with it at once. */
+const affinityKey = (userId: string) => `lumio:search-affinity:${userId}`
+
+function storedAffinity(userId: string): { data: ArtistAffinity; at: number } | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(affinityKey(userId)) ?? 'null') as { at: number; entries: [string, number][] } | null
+    return saved ? { data: new Map(saved.entries), at: saved.at } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function storeAffinity(userId: string, affinity: ArtistAffinity) {
+  try {
+    localStorage.setItem(affinityKey(userId), JSON.stringify({ at: Date.now(), entries: [...affinity] }))
+  } catch {
+    // Storage full or off: it is simply loaded again next time.
+  }
+}
+
 /**
- * How much the user listens to each artist: their most played songs, counted per artist. Loaded once in a while, it lets
- * the search put the artists (and their songs) the user actually hears first.
+ * How much the user listens to each artist: their most played songs, counted per artist. Loaded once in a while (and
+ * kept on the device), it lets the search put the artists (and their songs) the user actually hears first.
  */
 function useArtistAffinity(enabled: boolean) {
   const { api, session } = useAuthedSession()
   return useQuery({
     queryKey: ['search', 'artist-affinity', session.userId],
     enabled,
-    staleTime: 30 * 60 * 1000,
+    staleTime: AFFINITY_STALE_MS,
+    initialData: () => storedAffinity(session.userId)?.data,
+    initialDataUpdatedAt: () => storedAffinity(session.userId)?.at,
     queryFn: async (): Promise<ArtistAffinity> => {
       const { data } = await getLibraryApi(api).getItems({
         userId: session.userId,
@@ -624,6 +650,7 @@ function useArtistAffinity(enabled: boolean) {
         sortBy: [ItemSortBy.PlayCount],
         sortOrder: [SortOrder.Descending],
         enableImages: false,
+        enableTotalRecordCount: false,
         limit: 500,
       })
       const affinity: ArtistAffinity = new Map()
@@ -632,6 +659,7 @@ function useArtistAffinity(enabled: boolean) {
         const ids = new Set([...(song.ArtistItems ?? []), ...(song.AlbumArtists ?? [])].map((artist) => artist.Id).filter(Boolean) as string[])
         for (const id of ids) affinity.set(id, (affinity.get(id) ?? 0) + plays)
       }
+      storeAffinity(session.userId, affinity)
       return affinity
     },
   })
@@ -639,43 +667,61 @@ function useArtistAffinity(enabled: boolean) {
 
 /**
  * Searches the library, best results first for this user (see `rankResults`). Next to the plain search it asks for the
- * matches the user played or liked: with ~100k songs those are often far behind the first 120 plain matches.
+ * matches the user played or liked: with ~100k songs those are often far behind the first 120 plain matches. The plain
+ * matches show as soon as they are there; the played and liked ones (a slower search: sorted by plays) join them when
+ * they come, rather than holding everything back. No total count is asked for (Jellyfin would count every match).
  */
 export function useSearch(term: string, mode: AppMode = 'watch') {
   const { api, session } = useAuthedSession()
   const affinity = useArtistAffinity(mode === 'listen' && term.length > 0)
+  const base = {
+    userId: session.userId,
+    searchTerm: term,
+    recursive: true,
+    includeItemTypes: SEARCH_TYPES[mode],
+    fields: [ItemFields.PrimaryImageAspectRatio],
+    enableTotalRecordCount: false,
+  }
   const search = useQuery({
     queryKey: ['search', session.userId, term, mode],
     enabled: term.length > 0,
+    staleTime: SEARCH_STALE_MS,
     placeholderData: (previous) => previous,
     queryFn: async () => {
       const library = getLibraryApi(api)
-      const base = {
-        userId: session.userId,
-        searchTerm: term,
-        recursive: true,
-        includeItemTypes: SEARCH_TYPES[mode],
-        fields: [ItemFields.PrimaryImageAspectRatio],
-      }
-      const [plain, played, liked] = await Promise.all([
-        library.getItems({ ...base, limit: 120 }),
-        library.getItems({ ...base, filters: [ItemFilter.IsPlayed], sortBy: [ItemSortBy.PlayCount], sortOrder: [SortOrder.Descending], limit: 30 }),
-        library.getItems({ ...base, filters: [ItemFilter.IsFavorite], limit: 30 }),
-      ])
-      const unique = new Map<string, BaseItemDto>()
-      for (const item of [...(plain.data.Items ?? []), ...(played.data.Items ?? []), ...(liked.data.Items ?? [])]) {
-        if (item.Id && !unique.has(item.Id)) unique.set(item.Id, item)
-      }
-      const items = [...unique.values()].filter((item) => item.Type !== 'Playlist' || isVideoPlaylist(item) === (mode === 'watch'))
+      const items = ((await library.getItems({ ...base, limit: 120 })).data.Items ?? []).filter(
+        (item) => item.Type !== 'Playlist' || isVideoPlaylist(item) === (mode === 'watch'),
+      )
       // Jellyfin compares the term with a series' "clean" name ("S.W.A.T." becomes "s w a t"), so "swat" finds only its
       // episodes (they match through their series name). The series those episodes belong to come first.
-      const missing = [...new Set(items.flatMap((item) => (item.Type === 'Episode' && item.SeriesId && !unique.has(item.SeriesId) ? [item.SeriesId] : [])))]
+      const ids = new Set(items.map((item) => item.Id))
+      const missing = [...new Set(items.flatMap((item) => (item.Type === 'Episode' && item.SeriesId && !ids.has(item.SeriesId) ? [item.SeriesId] : [])))]
       if (!missing.length) return items
       const series = (await library.getItems({ userId: session.userId, ids: missing, fields: [ItemFields.PrimaryImageAspectRatio] })).data.Items ?? []
       return [...series, ...items]
     },
   })
-  const data = useMemo(() => (search.data ? rankResults(search.data, term, affinity.data) : undefined), [search.data, term, affinity.data])
+  const boost = useQuery({
+    queryKey: ['search', 'boost', session.userId, term, mode],
+    enabled: term.length > 0,
+    staleTime: SEARCH_STALE_MS,
+    queryFn: async () => {
+      const library = getLibraryApi(api)
+      const [played, liked] = await Promise.all([
+        library.getItems({ ...base, filters: [ItemFilter.IsPlayed], sortBy: [ItemSortBy.PlayCount], sortOrder: [SortOrder.Descending], limit: 30 }),
+        library.getItems({ ...base, filters: [ItemFilter.IsFavorite], limit: 30 }),
+      ])
+      return [...(played.data.Items ?? []), ...(liked.data.Items ?? [])].filter((item) => item.Type !== 'Playlist' || isVideoPlaylist(item) === (mode === 'watch'))
+    },
+  })
+  // The boost of the term shown only (not a previous term's while the new one loads).
+  const extra = boost.data && !search.isPlaceholderData ? boost.data : undefined
+  const data = useMemo(() => {
+    if (!search.data) return undefined
+    const unique = new Map<string, BaseItemDto>()
+    for (const item of [...search.data, ...(extra ?? [])]) if (item.Id && !unique.has(item.Id)) unique.set(item.Id, item)
+    return rankResults([...unique.values()], term, affinity.data)
+  }, [search.data, extra, term, affinity.data])
   return { ...search, data }
 }
 

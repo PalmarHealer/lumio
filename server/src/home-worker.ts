@@ -34,6 +34,8 @@ export type HomeJob =
   | { kind: 'continue'; who: Who; artistId: string; exclude: string[]; seed: string }
   | { kind: 'similar'; who: Who; artistId: string }
   | { kind: 'progress'; who: Who }
+  /** The listener changed their taste profile (exclusions, likes, dislikes): their mixes are made again when next asked for. */
+  | { kind: 'taste'; userId: string }
 
 
 const { jellyfinUrl, dataDir } = workerData as { jellyfinUrl: string; dataDir: string }
@@ -105,6 +107,11 @@ async function makeListener(who: Who): Promise<Listener> {
     albums: new Set(exclusions.albums),
     tracks: new Set([...exclusions.tracks, ...(exclusions.playlists.length ? await playlistTrackIds(jellyfinUrl, who.userId, who.token, exclusions.playlists) : [])]),
   }
+  // Liked and disliked songs (their account settings too): weigh more or less, see buildTasteModel.
+  const said = store.settings(who.userId).data.tasteFeedback as Partial<{ liked: string[]; disliked: string[] }> | undefined
+  const liked = new Set(said?.liked ?? [])
+  const disliked = new Set(said?.disliked ?? [])
+  const feedback = (track: Track): 1 | -1 | 0 => (liked.has(track.Id) ? 1 : disliked.has(track.Id) ? -1 : 0)
   const counts = (track: Track) =>
     !leftOut.tracks.has(track.Id) &&
     !(track.AlbumId && leftOut.albums.has(track.AlbumId)) &&
@@ -117,7 +124,7 @@ async function makeListener(who: Who): Promise<Listener> {
   const addedAt = new Map<string, number>()
   for (const track of tracks) addedAt.set(track.Id, Date.parse(track.DateCreated ?? '') || 0)
   const data = (track: Track) => userData.get(track.Id)
-  const base = { tracks, userData: data, signals, counts, now, sittings }
+  const base = { tracks, userData: data, signals, counts, now, sittings, feedback }
   const first = buildTasteModel(base)
   const lastfm = lastfmFor(who)
   const similar = await similarToFavourites({ index }, first, lastfm).catch(() => new Set<string>())
@@ -215,6 +222,13 @@ async function run(job: HomeJob): Promise<unknown> {
     }
     case 'similar':
       return similarArtists(await listenerFor(job.who), job.artistId, lastfmFor(job.who))
+    case 'taste': {
+      // The old ones are still shown while the new ones are made (see home), from a listener made anew.
+      const prefix = `${job.userId}|`
+      for (const [key, entry] of listeners) if (key.startsWith(prefix)) entry.at = 0
+      for (const [key, entry] of homes) if (key.startsWith(prefix)) entry.at = 0
+      return null
+    }
     case 'progress': {
       let read = 0
       let total = 0

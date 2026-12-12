@@ -1,4 +1,5 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
+import { FeedbackButtons } from '@/features/listen/taste'
 import {
   IconArrowsShuffle,
   IconChevronDown,
@@ -128,6 +129,7 @@ function Player({ track }: { track: BaseItemDto }) {
               <p className="truncate text-xl font-bold">{track.Name}</p>
               <ArtistLine item={track} className="text-base text-foreground/70" />
             </div>
+            {!externalOf(track) && track.Id && <FeedbackButtons id={track.Id} className="-mr-1" />}
             {!externalOf(track) && track.Id && <LikeButton key={track.Id} id={track.Id} liked={!!track.UserData?.IsFavorite} />}
           </div>
 

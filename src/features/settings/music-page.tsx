@@ -4,7 +4,7 @@ import { LocationDialog } from '@/features/listen/concert-pages'
 import { useConcertLocation } from '@/features/listen/concerts'
 import { clearAudioCache } from '@/features/listen/player/audio-cache'
 import { music } from '@/features/listen/player/music-player'
-import { TasteExclusionsSection } from '@/features/listen/taste'
+import { TasteExclusionsSection, TasteFeedbackSection } from '@/features/listen/taste'
 import { useMessages } from '@/lib/i18n'
 import { Row, Section, SelectField, SettingsPage, SwitchField } from './fields'
 import { SAME_AS_WIFI, useLocalSettings } from './local-settings'
@@ -98,6 +98,7 @@ export function MusicPage() {
 
       <ListeningHistorySection />
       <TasteExclusionsSection />
+      <TasteFeedbackSection />
       <LocationDialog open={picking} onOpenChange={setPicking} />
     </SettingsPage>
   )

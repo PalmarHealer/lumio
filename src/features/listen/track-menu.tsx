@@ -38,7 +38,7 @@ import { music } from './player/music-player'
 import { LikedCover } from './playlist-cards'
 import { useLikedSongs } from './playlists'
 import { usePlaylistActions, usePlaylists } from './playlists'
-import { TasteMenuItem } from './taste'
+import { FeedbackMenuItems, TasteMenuItem } from './taste'
 import { useEditablePlaylists } from './profiles'
 
 const messages = defineMessages({
@@ -207,6 +207,7 @@ export function TrackMenuItems({ track, onRemove, removeLabel, extra }: { track:
         {/* The Favorites' own cover as the icon. */}
         <LikedCover className="size-4 shrink-0 rounded-[3px] [&_svg]:size-2.5!" /> {isLiked ? t.unlike : t.like}
       </DropdownMenuItem>
+      <FeedbackMenuItems id={track.Id} />
       <TasteMenuItem kind="tracks" id={track.Id} />
       <DropdownMenuSeparator />
       {queueItems}

@@ -1827,6 +1827,8 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return send(response, 400, { error: 'Expected an object' })
     const settings = store.updateSettings(me.id, patch)
     push(me.id, 'settings', settings)
+    // What the mixes are made from changed: made again when next asked for, not after half an hour.
+    if ('tasteExclusions' in patch || 'tasteFeedback' in patch) void homeMixes.run({ kind: 'taste', userId: me.id }).catch(() => undefined)
     return send(response, 200, settings)
   }
 

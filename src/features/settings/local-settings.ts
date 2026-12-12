@@ -131,6 +131,13 @@ export interface LocalSettings {
   concertLocation: { label: string; lat: number; lon: number } | null
   /** What is left out of the taste profile (mixes, radios, "your artists"), by id. */
   tasteExclusions: TasteExclusions
+  /** Songs the user liked or disliked for their mixes and radios (more or less like them; nothing is left out), by id. */
+  tasteFeedback: TasteFeedback
+}
+
+export interface TasteFeedback {
+  liked: string[]
+  disliked: string[]
 }
 
 export interface TasteExclusions {
@@ -174,6 +181,7 @@ export const ACCOUNT_SETTINGS = [
   'musicNormalization',
   'concertLocation',
   'tasteExclusions',
+  'tasteFeedback',
 ] as const satisfies ReadonlyArray<keyof LocalSettings>
 
 const ACCOUNT_KEYS = new Set<string>(ACCOUNT_SETTINGS)
@@ -240,6 +248,7 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   videoDownloadMbit: 8,
   concertLocation: null,
   tasteExclusions: { artists: [], albums: [], tracks: [], playlists: [] },
+  tasteFeedback: { liked: [], disliked: [] },
 }
 
 /** "As on Wi-Fi" for the mobile-data qualities. */

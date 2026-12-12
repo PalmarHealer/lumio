@@ -130,19 +130,31 @@ export interface ModelInput {
   /** Library artists other listeners with the same favourites love (0–1, see community.ts). */
   community?: ReadonlyMap<string, number>
   sittings?: TasteSittings | null
+  /** The listener's own word on a song: 1 liked ("more like this"), -1 disliked ("less like this"), 0 nothing said. */
+  feedback?: (track: Track) => 1 | -1 | 0
 }
 
+/**
+ * Liked and disliked songs. Unlike an exclusion, a dislike keeps counting, only weakly: the song and (through it) its
+ * artist and genres come up less, not never. A like weighs like a heart, without putting the song in the library.
+ */
+const LIKE_WEIGHT = 1.5
+const LIKE_BOOST = 1.3
+const DISLIKE_FACTOR = 0.2
+const DISLIKE_AGGREGATE = 0.3
+
 export function buildTasteModel(input: ModelInput): TasteModel {
-  const { tracks, userData, signals, counts, now, similar = new Set(), community = new Map(), sittings: sittingsData = null } = input
-  const entries = new Map<string, { long: number; short: number; month: number; last: number; skip: number; fav: boolean; counts: boolean; known: boolean }>()
+  const { tracks, userData, signals, counts, now, similar = new Set(), community = new Map(), sittings: sittingsData = null, feedback = () => 0 } = input
+  const entries = new Map<string, { long: number; short: number; month: number; last: number; skip: number; fav: boolean; feel: 1 | -1 | 0; counts: boolean; known: boolean }>()
   for (const track of tracks) {
     const signal = signals?.tracks[track.Id]
     const data = userData(track)
     const plays = data?.PlayCount ?? 0
     const fav = !!data?.IsFavorite
+    const feel = feedback(track)
     // Most of a big library was never played: nothing to work out for those but whether they count.
     if (!signal && !plays && !fav) {
-      entries.set(track.Id, { long: 0, short: 0, month: 0, last: 0, skip: 1, fav: false, counts: counts(track), known: false })
+      entries.set(track.Id, { long: 0, short: 0, month: 0, last: 0, skip: 1, fav: false, feel, counts: counts(track), known: feel === 1 })
       continue
     }
     const last = Math.max(signal?.t ?? 0, Date.parse(data?.LastPlayedDate ?? '') || 0)
@@ -156,7 +168,7 @@ export function buildTasteModel(input: ModelInput): TasteModel {
     // Skips, smoothed (a prior of one in five): one skip says little, five in a row a lot.
     const skipRate = signal ? (signal.k + 1) / (signal.k + signal.p + 5) : 0.2
     const skip = Math.min(1, Math.max(0.15, 1 - 2.2 * Math.max(0, skipRate - 0.2)))
-    entries.set(track.Id, { long, short, month, last, skip, fav, counts: counts(track), known: fav || plays > 0 || (signal?.p ?? 0) >= 1 })
+    entries.set(track.Id, { long, short, month, last, skip, fav, feel, counts: counts(track), known: fav || feel === 1 || plays > 0 || (signal?.p ?? 0) >= 1 })
   }
 
   // Artists' and genres' love, long run and now.
@@ -170,16 +182,19 @@ export function buildTasteModel(input: ModelInput): TasteModel {
   for (const track of tracks) {
     const entry = entries.get(track.Id)
     if (!entry?.counts || !entry.known) continue
-    const long = entry.long + (entry.fav ? 1.5 : 0)
+    // A disliked song says less about its artist and genres than one played as often.
+    const damp = entry.feel === -1 ? DISLIKE_AGGREGATE : 1
+    const long = (entry.long + (entry.fav ? 1.5 : 0) + (entry.feel === 1 ? LIKE_WEIGHT : 0)) * damp
+    const short = entry.short * damp
     totalLong += long
-    totalShort += entry.short
+    totalShort += short
     for (const artist of artistIdsOf(track)) {
       add(artistLong, artist, long)
-      add(artistShort, artist, entry.short)
+      add(artistShort, artist, short)
     }
     for (const genre of track.Genres ?? []) {
       add(genreLong, genre, long)
-      add(genreShort, genre, entry.short)
+      add(genreShort, genre, short)
     }
   }
   const normalized = (map: Map<string, number>) => {
@@ -261,6 +276,7 @@ export function buildTasteModel(input: ModelInput): TasteModel {
     }
     return (sittings = { count, pairs })
   }
+  const feelFactor = (feel: 1 | -1 | 0) => (feel === 1 ? LIKE_BOOST : feel === -1 ? DISLIKE_FACTOR : 1)
   /** Fewer sittings than this say too little about who an artist is heard with. */
   const MIN_SITTINGS = 3
 
@@ -268,19 +284,19 @@ export function buildTasteModel(input: ModelInput): TasteModel {
     love: (track) => {
       const entry = entries.get(track.Id)
       if (!entry?.counts) return 0
-      const own = Math.log2(1 + entry.long * 2) + 1.6 * Math.log2(1 + entry.short * 3) + (entry.fav ? 2 : 0)
-      return (0.3 + own + 1.2 * artistOf(track) + 0.5 * genreOf(track) + (inPhase(track) ? 1.5 : 0)) * entry.skip * fatigue(entry.last)
+      const own = Math.log2(1 + entry.long * 2) + 1.6 * Math.log2(1 + entry.short * 3) + (entry.fav ? 2 : 0) + (entry.feel === 1 ? 2 : 0)
+      return (0.3 + own + 1.2 * artistOf(track) + 0.5 * genreOf(track) + (inPhase(track) ? 1.5 : 0)) * entry.skip * fatigue(entry.last) * feelFactor(entry.feel)
     },
     novelty: (track) => {
       const entry = entries.get(track.Id)
       if (!entry?.counts) return 0
       const similarArtist = artistIdsOf(track).some((id) => similar.has(id)) ? 1 : 0
-      return (0.15 + 2 * artistOf(track) + 1.2 * genreOf(track) + similarArtist + 1.2 * communityOf(track) + (inPhase(track) ? 1 : 0)) * entry.skip * fatigue(entry.last)
+      return (0.15 + 2 * artistOf(track) + 1.2 * genreOf(track) + similarArtist + 1.2 * communityOf(track) + (inPhase(track) ? 1 : 0)) * entry.skip * fatigue(entry.last) * feelFactor(entry.feel)
     },
     known: (track) => !!entries.get(track.Id)?.known,
     longRun: (track) => {
       const entry = entries.get(track.Id)
-      return entry?.counts ? (entry.long + (entry.fav ? 1.5 : 0)) * entry.skip : 0
+      return entry?.counts ? (entry.long + (entry.fav ? 1.5 : 0) + (entry.feel === 1 ? LIKE_WEIGHT : 0)) * entry.skip * feelFactor(entry.feel) : 0
     },
     now: (track) => entries.get(track.Id)?.short ?? 0,
     month: (track) => entries.get(track.Id)?.month ?? 0,

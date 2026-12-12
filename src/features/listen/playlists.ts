@@ -55,13 +55,46 @@ export function usePlaylists() {
   })
 }
 
+/** A playlist's songs, all of them (the playlist page, playing it). */
+export function playlistTracksQuery(api: Api, userId: string, playlistId: string | undefined) {
+  return {
+    queryKey: ['playlist-tracks', userId, playlistId],
+    enabled: !!playlistId,
+    queryFn: async () => (await getPlaylistApi(api).getPlaylistItems({ playlistId: playlistId!, userId, fields })).data.Items ?? [],
+  }
+}
+
 export function usePlaylistTracks(playlistId: string | undefined) {
   const { api, session } = useAuthedSession()
+  return useQuery(playlistTracksQuery(api, session.userId, playlistId))
+}
+
+/** Songs enough for a playlist's mosaic (four different albums, mostly among the first few). */
+const PREVIEW_SIZE = 24
+
+/**
+ * The first songs of a playlist, for its card's mosaic: a card loaded the whole list before (thousands of songs, for
+ * every playlist on the start page, over mobile data too). Once the whole list is loaded anyway, it is used.
+ */
+export function usePlaylistPreview(playlistId: string | undefined) {
+  const { api, session } = useAuthedSession()
+  const queryClient = useQueryClient()
+  const full = () => queryClient.getQueryData<BaseItemDto[]>(['playlist-tracks', session.userId, playlistId])
   return useQuery({
-    queryKey: ['playlist-tracks', session.userId, playlistId],
+    queryKey: ['playlist-preview', session.userId, playlistId],
     enabled: !!playlistId,
+    staleTime: 10 * 60_000,
+    placeholderData: () => full()?.slice(0, PREVIEW_SIZE),
     queryFn: async () =>
-      (await getPlaylistApi(api).getPlaylistItems({ playlistId: playlistId!, userId: session.userId, fields })).data.Items ?? [],
+      (
+        await getPlaylistApi(api).getPlaylistItems({
+          playlistId: playlistId!,
+          userId: session.userId,
+          limit: PREVIEW_SIZE,
+          // The covers' tags are needed (the mosaic); who played what is not.
+          enableUserData: false,
+        })
+      ).data.Items ?? [],
   })
 }
 

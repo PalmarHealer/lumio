@@ -23,6 +23,7 @@ import { useLocalSettings } from '@/features/settings/local-settings'
 import { rememberMode, rememberPath } from '@/lib/app-mode'
 import { markAppReady } from '@/lib/boot'
 import { defineMessages, useMessages } from '@/lib/i18n'
+import { usePhone } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 
 const messages = defineMessages({
@@ -80,6 +81,7 @@ function SignedInListen() {
   // The player bar and the side panel take room from the content while something is loaded.
   const panel = useListenPanel()
   const layout = useListenLayout()
+  const phone = usePhone()
   const leftWidth = panel.expanded ? 0 : layout.collapsed ? LEFT_LIMITS.collapsed : layout.left
   const peek = useListenPanelPeek()
   // Folded, the panel peeks out a little while pointed at; the content moves over for it (corners and all).
@@ -152,7 +154,8 @@ function SignedInListen() {
             <SideLink key={link.to} {...link} compact={layout.collapsed} />
           ))}
         </nav>
-        <LibrarySidebar compact={layout.collapsed} />
+        {/* Not on phones (the sidebar is hidden there): it would load the whole library (all liked songs …) over mobile data for nothing. */}
+        {!phone && <LibrarySidebar compact={layout.collapsed} />}
         {/* Dragging narrower than the minimum folds it to icons; dragging out again unfolds it. */}
         <ResizeHandle
           edge="right"

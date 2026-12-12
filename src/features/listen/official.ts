@@ -1,7 +1,7 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getUserViewApi } from '@jellyfin/sdk/lib/utils/api/user-view-api'
 import type { Api } from '@jellyfin/sdk'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useAuthedSession } from '@/features/auth/session'
 import { categoryOf, useCategories } from '@/features/library/categories'
@@ -129,19 +129,41 @@ export async function musicLibraries(api: Api, userId: string, queryClient: Quer
  */
 export function useOfficialPlaylists() {
   const { session } = useAuthedSession()
+  const queryClient = useQueryClient()
   const lumioFetch = useLumioFetch()
   const { libraries, isLoading: librariesLoading } = useMusicLibraries()
   const period = useMixPeriod()
+  const locale = getLocale()
+  const queryKey = ['home-mixes', session.userId, libraries, locale, period]
   const query = useQuery({
-    queryKey: ['home-mixes', session.userId, libraries, getLocale(), period],
+    queryKey,
     enabled: libraries.length > 0,
     staleTime: 30 * 60_000,
-    queryFn: async () => (await fetchBuilt(lumioFetch, '/me/mixes', libraries)) ?? { playlists: [] },
+    queryFn: async () => {
+      const built = (await fetchBuilt(lumioFetch, '/me/mixes', libraries)) ?? { playlists: [] }
+      // Only the newest day part is kept (each is large): the older ones were only there to show meanwhile.
+      if (!built.preparing) queryClient.removeQueries({ queryKey: ['home-mixes', session.userId], predicate: (other) => other.queryKey[4] !== period })
+      return built
+    },
+    // A new day part (or the first start of the day): the last ones built (kept on the device) show until the new ones
+    // are there, rather than an empty row while the server builds them (slow on mobile data, or a cold server).
+    placeholderData: (previous) => previous ?? lastBuilt(queryClient, session.userId, libraries, locale),
     refetchInterval: (current) => (current.state.data?.preparing ? PREPARING_POLL_MS : false),
   })
   const preparing = query.data?.preparing
   // Still loading while the libraries aren't known yet (the query waits for them), not only while it runs.
   return { playlists: query.data?.playlists ?? [], preparing, isLoading: librariesLoading || (libraries.length > 0 && (query.isPending || !!preparing)) }
+}
+
+/** The newest home playlists built for these libraries and language, of any day part (see useOfficialPlaylists). */
+function lastBuilt(queryClient: QueryClient, userId: string, libraries: string[], locale: string) {
+  const same = (key: readonly unknown[]) => JSON.stringify(key[2]) === JSON.stringify(libraries) && key[3] === locale
+  const found = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ['home-mixes', userId] })
+    .filter((query) => same(query.queryKey) && query.state.data && !(query.state.data as { preparing?: unknown }).preparing)
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]
+  return found?.state.data as Built | undefined
 }
 
 /** Today's date and day part (as the server's mixes turn over), checked every minute. */

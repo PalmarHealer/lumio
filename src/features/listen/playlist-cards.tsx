@@ -1,5 +1,6 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { IconBookmarkFilled, IconHeartFilled, IconMusic } from '@tabler/icons-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { FadeImage } from '@/components/media/fade-image'
 import { useAuthedSession } from '@/features/auth/session'
@@ -13,7 +14,7 @@ import type { OfficialPlaylist } from './official'
 import { coverFontsReady, drawCover, type CoverStyle } from './official-covers'
 import { music, START } from './player/music-player'
 import { useNowPlaying } from './player/player-controls'
-import { hasCustomCover, mosaicSources, usePlaylistTracks } from './playlists'
+import { hasCustomCover, mosaicSources, playlistTracksQuery, usePlaylistPreview } from './playlists'
 import { RadioCover } from './radio-card'
 
 const messages = defineMessages({
@@ -185,9 +186,21 @@ function usePlayingSource(source: string) {
   return { here, playing: here && state.playing }
 }
 
+/** Plays a whole playlist from a card or tile (which only load its first songs): its songs are loaded then. */
+export function usePlayPlaylist() {
+  const { api, session } = useAuthedSession()
+  const queryClient = useQueryClient()
+  return (playlistId: string, source: string) =>
+    void queryClient
+      .fetchQuery(playlistTracksQuery(api, session.userId, playlistId))
+      .then((tracks) => music.play(tracks, START, { source }))
+      .catch(() => undefined)
+}
+
 export function PlaylistCard({ playlist }: { playlist: BaseItemDto }) {
   const t = useMessages(messages)
-  const tracks = usePlaylistTracks(playlist.Id ?? undefined)
+  const preview = usePlaylistPreview(playlist.Id ?? undefined)
+  const play = usePlayPlaylist()
   const source = `playlist:${playlist.Id}`
   const { here, playing } = usePlayingSource(source)
   return (
@@ -195,11 +208,11 @@ export function PlaylistCard({ playlist }: { playlist: BaseItemDto }) {
       href={`/listen/playlist/${playlist.Id}`}
       menu={<PlaylistMenuItems playlist={playlist} />}
       title={playlist.Name ?? ''}
-      subtitle={t.songs(tracks.data?.length ?? playlist.ChildCount ?? 0)}
+      subtitle={t.songs(playlist.ChildCount ?? preview.data?.length ?? 0)}
       here={here}
       playing={playing}
-      onPlay={() => music.play(tracks.data ?? [], START, { source })}
-      cover={<PlaylistCover playlist={playlist} tracks={tracks.data ?? []} />}
+      onPlay={() => playlist.Id && play(playlist.Id, source)}
+      cover={<PlaylistCover playlist={playlist} tracks={preview.data ?? []} />}
     />
   )
 }

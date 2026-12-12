@@ -18,8 +18,8 @@ import { useOfficialPlaylist, useOfficialPlaylists, type OfficialPlaylist } from
 import { playCircle } from './play-circle'
 import { music, START } from './player/music-player'
 import { useNowPlaying } from './player/player-controls'
-import { LikedCover, OfficialCard, OfficialCover, PlaylistCard, PlaylistCover } from './playlist-cards'
-import { useFollowedArtists, useLikedSongs, usePlaylists, usePlaylistTracks } from './playlists'
+import { LikedCover, OfficialCard, OfficialCover, PlaylistCard, PlaylistCover, usePlayPlaylist } from './playlist-cards'
+import { useFollowedArtists, useLikedSongs, usePlaylistPreview, usePlaylists } from './playlists'
 import { usePodcast } from './podcasts'
 import { useListeningStats } from './profiles'
 import { useLumioFetch } from '@/features/social/social'
@@ -339,7 +339,8 @@ function ItemTile({ id, source }: { id: string; source: string }) {
 
 function PlaylistTile({ id, source }: { id: string; source: string }) {
   const playlist = useItem(id).data
-  const tracks = usePlaylistTracks(id)
+  const preview = usePlaylistPreview(id)
+  const play = usePlayPlaylist()
   if (!playlist) return null
   return (
     <TileShell
@@ -347,8 +348,8 @@ function PlaylistTile({ id, source }: { id: string; source: string }) {
       title={playlist.Name ?? ''}
       source={source}
       menu={<PlaylistMenuItems playlist={playlist} />}
-      onPlay={() => music.play(tracks.data ?? [], START, { source })}
-      cover={<PlaylistCover playlist={playlist} tracks={tracks.data ?? []} />}
+      onPlay={() => play(id, source)}
+      cover={<PlaylistCover playlist={playlist} tracks={preview.data ?? []} />}
     />
   )
 }

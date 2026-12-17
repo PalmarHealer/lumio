@@ -31,13 +31,13 @@ export function portraitImageUrl(api: Api, item: BaseItemDto, size: Size = { fil
   // Podcast episodes bring their own artwork.
   const external = externalOf(item)
   if (external) return external.image
+  const own: Candidate[] = [local(item, 'own', 'Primary'), [item.Id, ImageType.Primary, item.ImageTags?.Primary]]
+  const series: Candidate[] = [local(item, 'series', 'Primary'), [item.SeriesId, ImageType.Primary, item.SeriesPrimaryImageTag]]
+  // An episode's own picture is a 16:9 still, cropped badly to a poster: its series' poster comes first.
   return pick(
     api,
     [
-      local(item, 'own', 'Primary'),
-      [item.Id, ImageType.Primary, item.ImageTags?.Primary],
-      local(item, 'series', 'Primary'),
-      [item.SeriesId, ImageType.Primary, item.SeriesPrimaryImageTag],
+      ...(item.Type === 'Episode' ? [...series, ...own] : [...own, ...series]),
       [item.AlbumId, ImageType.Primary, item.AlbumPrimaryImageTag],
       [item.ParentPrimaryImageItemId, ImageType.Primary, item.ParentPrimaryImageTag],
     ],

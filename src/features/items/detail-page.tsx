@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Navigate, useLocation, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { Link } from '@/components/link'
 import { FadeImage } from '@/components/media/fade-image'
+import { ItemGrid } from '@/components/media/item-grid'
 import { MediaRow } from '@/components/media/media-row'
 import { PersonRow } from '@/components/media/person-row'
 import { WatchedBadge } from '@/components/media/watched-badge'
@@ -26,7 +27,7 @@ import { useFilmSeries } from './film-series'
 import { detailMessages } from './messages'
 import { usePlayTarget } from './play-target'
 import { TrackPicker, type TrackChoice } from './track-picker'
-import { useEpisodes, useItem, useOtherVersions, useSeasons, useSeriesGuestStars, useSeriesPlayTarget, useSetFavorite, useSetPlayed, useSimilarItems } from './queries'
+import { useEpisodes, useItem, useItemContents, useOtherVersions, useSeasons, useSeriesGuestStars, useSeriesPlayTarget, useSetFavorite, useSetPlayed, useSimilarItems } from './queries'
 import { useUserViews } from '@/features/home/queries'
 import { MediaAdminMenu } from '@/features/admin/media-admin'
 import { EpisodeDownloadButton, MovieDownloadButton, SeasonDownloadButton, useVideoDownloadMessages, useVideoUnavailable } from '@/features/player/video-download-ui'
@@ -132,6 +133,7 @@ export function DetailPage() {
         {series && <MediaRow title={t.seriesRow(series.name)} items={series.films} currentId={item.Id} />}
         <PersonRow title={t.cast} people={cast.slice(0, 30).map((person) => ({ person }))} />
         {isSeries && <GuestStarsRow seriesId={item.Id!} />}
+        {(item.Type === 'Playlist' || item.Type === 'BoxSet') && <ContentsSection item={item} />}
         {isSeries && <SeasonsSection key={`${item.Id}:${search.get('episode') ?? ''}`} series={item} seriesId={item.Id!} highlightId={search.get('episode') ?? undefined} />}
         <SimilarRow item={item} exclude={series?.films} />
         <PluginSlot name="item:bottom" context={{ item }} className="px-4 sm:px-8" />
@@ -155,6 +157,19 @@ function Title({ item }: { item: BaseItemDto }) {
         className="max-h-24 w-auto max-w-[min(28rem,100%)] object-contain object-left drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:max-h-32"
       />
     </h1>
+  )
+}
+
+/** A playlist's or collection's entries, as a grid of cards. */
+function ContentsSection({ item }: { item: BaseItemDto }) {
+  const t = useMessages(detailMessages)
+  const contents = useItemContents(item)
+  if (!contents.isLoading && !contents.data?.length) return null
+  return (
+    <section className="space-y-4 px-4 sm:px-8">
+      <h2 className="text-lg font-semibold tracking-tight">{t.contents(contents.data?.length ?? 0)}</h2>
+      <ItemGrid items={contents.data ?? []} loading={contents.isLoading} />
+    </section>
   )
 }
 

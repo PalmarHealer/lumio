@@ -3,6 +3,7 @@ import { BaseItemKind, ItemFields, ItemFilter, ItemSortBy, MediaType, SortOrder,
 import { getArtistApi } from '@jellyfin/sdk/lib/utils/api/artist-api'
 import { getGenreApi } from '@jellyfin/sdk/lib/utils/api/genre-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api'
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import { getUserDataApi } from '@jellyfin/sdk/lib/utils/api/user-data-api'
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -347,24 +348,71 @@ export function useOtherVersions(item: BaseItemDto | undefined, views: BaseItemD
   })
 }
 
-/** Genres that occur in a library, for its filter chips. */
+/**
+ * Genres that occur in a library, for its filter chips. The Playlists library holds music and video playlists alike and
+ * Jellyfin's genre list ignores the media type, so there the genres come from the (video) playlists Watch lists.
+ */
 export function useLibraryGenres(parentId: string, collectionType: string | undefined, ready: boolean) {
   const { api, session } = useAuthedSession()
   return useQuery({
     queryKey: ['library-genres', session.userId, parentId, collectionType],
     enabled: ready,
     staleTime: 10 * 60_000,
-    queryFn: async () =>
-      (
-        await getGenreApi(api).getGenres({
-          userId: session.userId,
-          parentId,
-          includeItemTypes: libraryTypes(collectionType),
-          sortBy: [ItemSortBy.SortName],
-          enableImages: false,
-          enableTotalRecordCount: false,
-        })
-      ).data.Items ?? [],
+    queryFn: async (): Promise<BaseItemDto[]> => {
+      if (collectionType === 'playlists') {
+        const playlists =
+          (
+            await getLibraryApi(api).getItems({
+              userId: session.userId,
+              parentId,
+              recursive: true,
+              includeItemTypes: libraryTypes(collectionType),
+              mediaTypes: libraryMediaTypes(collectionType),
+              fields: [ItemFields.Genres],
+              enableImages: false,
+            })
+          ).data.Items ?? []
+        const byId = new Map(playlists.flatMap((playlist) => playlist.GenreItems ?? []).map((genre) => [genre.Id, { Id: genre.Id, Name: genre.Name }]))
+        return [...byId.values()].sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? ''))
+      }
+      return (
+        (
+          await getGenreApi(api).getGenres({
+            userId: session.userId,
+            parentId,
+            includeItemTypes: libraryTypes(collectionType),
+            sortBy: [ItemSortBy.SortName],
+            enableImages: false,
+            enableTotalRecordCount: false,
+          })
+        ).data.Items ?? []
+      )
+    },
+  })
+}
+
+/** What a playlist or collection holds, for its detail page: a playlist in its own order, a collection by release. */
+export function useItemContents(item: BaseItemDto) {
+  const { api, session } = useAuthedSession()
+  const kind = item.Type === 'Playlist' || item.Type === 'BoxSet' ? item.Type : undefined
+  return useQuery({
+    queryKey: ['item-contents', session.userId, item.Id],
+    enabled: !!kind,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const fields = [ItemFields.PrimaryImageAspectRatio]
+      if (kind === 'Playlist') return (await getPlaylistApi(api).getPlaylistItems({ playlistId: item.Id!, userId: session.userId, fields })).data.Items ?? []
+      return (
+        (
+          await getLibraryApi(api).getItems({
+            userId: session.userId,
+            parentId: item.Id!,
+            sortBy: [ItemSortBy.PremiereDate, ItemSortBy.ProductionYear, ItemSortBy.SortName],
+            fields,
+          })
+        ).data.Items ?? []
+      )
+    },
   })
 }
 

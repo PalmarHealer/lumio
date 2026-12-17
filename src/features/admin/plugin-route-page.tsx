@@ -12,6 +12,8 @@ export function PluginRoutePage() {
   useEffect(() => {
     const element = host.current
     if (!element || !route) return
+    // The page's own tab title while it is open; Lumio's (set once per app name and mode) comes back on leaving.
+    const previousTitle = document.title
     if (route.title) document.title = route.title
     let cleanup: void | (() => void)
     try {
@@ -22,6 +24,7 @@ export function PluginRoutePage() {
     return () => {
       if (typeof cleanup === 'function') cleanup()
       element.replaceChildren()
+      if (route.title) document.title = previousTitle
     }
   }, [route, path])
 

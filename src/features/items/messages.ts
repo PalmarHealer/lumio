@@ -3,6 +3,7 @@ import { defineMessages } from '@/lib/i18n'
 export const detailMessages = defineMessages({
   de: {
     similar: 'Ähnliche Titel',
+    contents: (n: number) => (n === 1 ? '1 Titel' : n ? `${n} Titel` : 'Inhalt'),
     seriesRow: (name: string) => `Reihe: ${name}`,
     version: 'Fassung',
     seriesPart: (part: number, total: number, name: string) => `Teil ${part} von ${total} der Reihe ${name}`,
@@ -26,6 +27,7 @@ export const detailMessages = defineMessages({
   },
   en: {
     similar: 'More like this',
+    contents: (n: number) => (n === 1 ? '1 title' : n ? `${n} titles` : 'Contents'),
     seriesRow: (name: string) => `The ${name} series`,
     version: 'Version',
     seriesPart: (part: number, total: number, name: string) => `Part ${part} of ${total} in the ${name} series`,

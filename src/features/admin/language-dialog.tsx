@@ -212,13 +212,19 @@ export function LanguageDialog({ id, onClose }: { id: string | null; onClose: ()
           </DialogTitle>
           <DialogDescription>{subtitle || t.hint}</DialogDescription>
         </div>
-        <div className="-mx-6 -mb-6 min-h-0 overflow-y-auto px-6 pb-6">
-          {entry.isError && <p className="text-sm text-destructive">{t.unavailable}</p>}
-          {!entry.isError && !entry.isFetchedAfterMount && <p className="text-sm text-muted-foreground">{t.loading}</p>}
-          {/* The form starts from the server's current entry, never from one kept from an earlier visit. */}
-          {id && entry.data && entry.isFetchedAfterMount && <LanguageForm key={id} id={id} item={item} entry={entry.data} onSaved={onClose} />}
-        </div>
+        <div className="-mx-6 -mb-6 min-h-0 overflow-y-auto px-6 pb-6">{id && <LanguagePanel id={id} onSaved={onClose} />}</div>
       </DialogContent>
     </Dialog>
   )
+}
+
+/** The texts form on its own, for other dialogs (the metadata editor's tab). */
+export function LanguagePanel({ id, onSaved }: { id: string; onSaved: () => void }) {
+  const t = useMessages(messages)
+  const item = useItem(id).data
+  const entry = useAdminLocalized(id)
+  if (entry.isError) return <p className="text-sm text-destructive">{t.unavailable}</p>
+  // The form starts from the server's current entry, never from one kept from an earlier visit.
+  if (!entry.data || !entry.isFetchedAfterMount) return <p className="text-sm text-muted-foreground">{t.loading}</p>
+  return <LanguageForm key={id} id={id} item={item} entry={entry.data} onSaved={onSaved} />
 }

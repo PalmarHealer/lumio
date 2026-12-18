@@ -3,7 +3,7 @@ import { getImageApi } from '@jellyfin/sdk/lib/utils/api/image-api'
 import { getItemLookupApi } from '@jellyfin/sdk/lib/utils/api/item-lookup-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getRemoteImageApi } from '@jellyfin/sdk/lib/utils/api/remote-image-api'
-import { IconExternalLink, IconLanguage, IconPhoto, IconRefresh, IconSearch, IconSettings, IconTrash, IconUpload, IconWand } from '@tabler/icons-react'
+import { IconBadgeCc, IconEdit, IconExternalLink, IconPhoto, IconRefresh, IconSearch, IconSettings, IconTrash, IconUpload, IconWand } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -16,7 +16,9 @@ import { lumioSend, lumioUpload } from '@/features/social/social'
 import { defineMessages, LOCALES, useMessages, type Locale } from '@/lib/i18n'
 import { LOCALIZABLE, localizedImageUrl, type LocalImageKind, type LocalizedEntry } from '@/lib/localized'
 import { cn } from '@/lib/utils'
-import { LanguageDialog, useAdminLocalized, useLocalizedChanged } from './language-dialog'
+import { useAdminLocalized, useLocalizedChanged } from './language-dialog'
+import { MetadataDialog } from './metadata-dialog'
+import { SUBTITLE_TYPES, SubtitlesDialog } from './subtitles-dialog'
 import { useIsAdmin } from './use-admin-config'
 
 const messages = defineMessages({
@@ -25,7 +27,9 @@ const messages = defineMessages({
     images: 'Bilder bearbeiten',
     identify: 'Identifizieren',
     refresh: 'Metadaten aktualisieren',
-    editMetadata: 'Metadaten bearbeiten (Jellyfin)',
+    editMetadata: 'Metadaten bearbeiten',
+    subtitles: 'Untertitel',
+    jellyfinEditor: 'Im Jellyfin-Editor öffnen',
     imagesTitle: 'Bilder',
     imagesHint: 'Die Bilder dieses Titels: bei den Anbietern suchen, eigene hochladen oder entfernen.',
     search: 'Suchen',
@@ -61,7 +65,6 @@ const messages = defineMessages({
     typeBanner: 'Banner',
     typeArt: 'Clearart',
     typeDisc: 'Disc',
-    languages: 'Texte und Sprachen',
     forAll: 'Alle Sprachen',
     forLanguage: (lang: Locale) => ({ de: 'Nur Deutsch', en: 'Nur Englisch' })[lang],
     languageHint: (lang: Locale) =>
@@ -75,7 +78,9 @@ const messages = defineMessages({
     images: 'Edit images',
     identify: 'Identify',
     refresh: 'Refresh metadata',
-    editMetadata: 'Edit metadata (Jellyfin)',
+    editMetadata: 'Edit metadata',
+    subtitles: 'Subtitles',
+    jellyfinEditor: "Open in Jellyfin's editor",
     imagesTitle: 'Images',
     imagesHint: "This title's images: search the providers, upload your own or remove them.",
     search: 'Search',
@@ -111,7 +116,6 @@ const messages = defineMessages({
     typeBanner: 'Banner',
     typeArt: 'Clear art',
     typeDisc: 'Disc',
-    languages: 'Texts and languages',
     forAll: 'All languages',
     forLanguage: (lang: Locale) => ({ de: 'German only', en: 'English only' })[lang],
     languageHint: (lang: Locale) =>
@@ -650,7 +654,7 @@ export function MediaAdminMenu({ item, className }: { item: BaseItemDto | undefi
   const t = useMessages(messages)
   const isAdmin = useIsAdmin()
   const { session } = useAuthedSession()
-  const [open, setOpen] = useState<'images' | 'languages' | 'identify' | 'refresh' | null>(null)
+  const [open, setOpen] = useState<'metadata' | 'images' | 'subtitles' | 'identify' | 'refresh' | null>(null)
   if (!isAdmin || !item?.Id) return null
   const sameOrigin = session.serverUrl.replace(/\/+$/, '') === window.location.origin
   const editorUrl = `${sameOrigin ? '' : session.serverUrl}/web/#/metadata?id=${item.Id}`
@@ -665,12 +669,15 @@ export function MediaAdminMenu({ item, className }: { item: BaseItemDto | undefi
           <IconSettings className="size-6" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuItem onClick={() => setOpen('metadata')}>
+            <IconEdit /> {t.editMetadata}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setOpen('images')}>
             <IconPhoto /> {t.images}
           </DropdownMenuItem>
-          {LOCALIZABLE.has(item.Type ?? '') && (
-            <DropdownMenuItem onClick={() => setOpen('languages')}>
-              <IconLanguage /> {t.languages}
+          {SUBTITLE_TYPES.has(item.Type ?? '') && (
+            <DropdownMenuItem onClick={() => setOpen('subtitles')}>
+              <IconBadgeCc /> {t.subtitles}
             </DropdownMenuItem>
           )}
           {IDENTIFIABLE.has(item.Type ?? '') && (
@@ -683,12 +690,13 @@ export function MediaAdminMenu({ item, className }: { item: BaseItemDto | undefi
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem render={<a href={editorUrl} {...(sameOrigin ? {} : { target: '_blank', rel: 'noreferrer noopener' })} />}>
-            <IconExternalLink /> {t.editMetadata}
+            <IconExternalLink /> {t.jellyfinEditor}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {open === 'images' && <ImagesDialog item={item} open onOpenChange={(next) => !next && setOpen(null)} />}
-      {open === 'languages' && <LanguageDialog id={item.Id} onClose={() => setOpen(null)} />}
+      {open === 'metadata' && <MetadataDialog item={item} onClose={() => setOpen(null)} />}
+      {open === 'subtitles' && <SubtitlesDialog item={item} onClose={() => setOpen(null)} />}
       {open === 'identify' && <IdentifyDialog item={item} open onOpenChange={(next) => !next && setOpen(null)} />}
       {open === 'refresh' && <RefreshDialog item={item} open onOpenChange={(next) => !next && setOpen(null)} />}
     </>

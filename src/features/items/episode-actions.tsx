@@ -1,9 +1,12 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
 import type { BaseItemDto, MediaSourceInfo, MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
-import { IconEye, IconEyeCheck, IconInfoCircle, IconRotate } from '@tabler/icons-react'
+import { IconBadgeCc, IconEdit, IconEye, IconEyeCheck, IconInfoCircle, IconRotate } from '@tabler/icons-react'
 import { useState, type ReactElement } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { MetadataDialog } from '@/features/admin/metadata-dialog'
+import { SubtitlesDialog } from '@/features/admin/subtitles-dialog'
+import { useIsAdmin } from '@/features/admin/use-admin-config'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatRuntime } from '@/lib/format'
 import { useMessages } from '@/lib/i18n'
@@ -52,6 +55,8 @@ export function EpisodeContextMenu({ episode, children }: { episode: BaseItemDto
   const setPlayed = useSetPlayed(episode.Id!)
   const resetProgress = useResetProgress(episode.Id!)
   const [infoOpen, setInfoOpen] = useState(false)
+  const isAdmin = useIsAdmin()
+  const [adminOpen, setAdminOpen] = useState<'metadata' | 'subtitles' | null>(null)
   const watched = !!episode.UserData?.Played
   const hasProgress = !!episode.UserData?.PlaybackPositionTicks
   return (
@@ -70,8 +75,22 @@ export function EpisodeContextMenu({ episode, children }: { episode: BaseItemDto
           <DropdownMenuItem onClick={() => setInfoOpen(true)}>
             <IconInfoCircle /> {t.fileInfo}
           </DropdownMenuItem>
+          {/* Administrators: the episode's metadata, texts and subtitles, as on a film's page. */}
+          {isAdmin && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setAdminOpen('metadata')}>
+                <IconEdit /> {t.editMetadata}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setAdminOpen('subtitles')}>
+                <IconBadgeCc /> {t.subtitles}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </ContextMenu.Root>
+      {adminOpen === 'metadata' && <MetadataDialog item={episode} onClose={() => setAdminOpen(null)} />}
+      {adminOpen === 'subtitles' && <SubtitlesDialog item={episode} onClose={() => setAdminOpen(null)} />}
       {infoOpen && <FileInfoDialog itemId={episode.Id!} name={episode.Name ?? ''} onClose={() => setInfoOpen(false)} />}
     </>
   )

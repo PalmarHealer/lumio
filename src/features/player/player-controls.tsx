@@ -245,7 +245,7 @@ function NextEpisodePreview({ episode: jellyfinEpisode }: { episode: BaseItemDto
     <div
       aria-hidden
       className={cn(
-        'pointer-events-none invisible absolute bottom-full left-0 mb-3 w-80 max-w-[calc(100vw-2rem)] translate-y-1 overflow-hidden rounded-lg bg-neutral-900/95 opacity-0 shadow-2xl ring-1 ring-white/10 backdrop-blur-sm transition-[opacity,translate,visibility] duration-200',
+        'pointer-events-none invisible absolute bottom-full left-0 mb-5 w-80 max-w-[calc(100vw-2rem)] translate-y-1 overflow-hidden rounded-lg bg-neutral-900/95 opacity-0 shadow-2xl ring-1 ring-white/10 backdrop-blur-sm transition-[opacity,translate,visibility] duration-200',
         'group-hover/next:visible group-hover/next:translate-y-0 group-hover/next:opacity-100',
         'group-has-[:focus-visible]/next:visible group-has-[:focus-visible]/next:translate-y-0 group-has-[:focus-visible]/next:opacity-100',
       )}

@@ -682,7 +682,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   const inApp = inNativeApp()
   useEffect(() => (inApp ? holdAppFullscreen() : undefined), [inApp])
 
-  // Picture-in-picture, where the browser offers it (Chromium, Safari; Firefox only has its own overlay button).
+  // Picture-in-picture, where the browser offers it.
   const pipSupported = typeof document !== 'undefined' && document.pictureInPictureEnabled === true
   const [pip, setPip] = useState(false)
   useEffect(() => {
@@ -1142,6 +1142,10 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
         ref={video}
         playsInline
         crossOrigin="anonymous"
+        // Firefox puts its own picture-in-picture toggle on the video, and clicks on a panel above it (settings,
+        // episodes) still reach that toggle: it is switched off while one is open (not while in picture-in-picture,
+        // which that would end).
+        disablePictureInPicture={(settingsOpen || episodesOpen) && !pip}
         style={{ ...subtitleCssVars(settings), ...layout?.style }}
         className={cn(
           isAudio ? 'pointer-events-none absolute size-px opacity-0' : 'size-full object-contain',

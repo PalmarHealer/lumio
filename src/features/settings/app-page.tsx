@@ -48,9 +48,16 @@ function AboutSection() {
   })
   return (
     <Section anchor="about" title={t.about}>
-      {version.data && (
+      {/* The app's own version where Lumio runs in one, else (a browser) the release of the web app loaded. */}
+      {(version.data || __LUMIO_VERSION__) && (
         <Row label={t.version}>
-          <p className="text-sm tabular-nums sm:text-right">{version.data}</p>
+          <p className="text-sm tabular-nums sm:text-right">{version.data || __LUMIO_VERSION__}</p>
+        </Row>
+      )}
+      {/* An app showing a newer or older web app than itself (loaded from the server) says which. */}
+      {version.data && __LUMIO_VERSION__ && version.data !== __LUMIO_VERSION__ && (
+        <Row label={t.webVersion}>
+          <p className="text-sm tabular-nums sm:text-right">{__LUMIO_VERSION__}</p>
         </Row>
       )}
       <Row label={t.build}>

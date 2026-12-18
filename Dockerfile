@@ -21,8 +21,10 @@ ARG VITE_TICKETMASTER_API_KEY
 ARG VITE_TMDB_API_KEY
 ARG VITE_PASSWORD_CHANGE_DISABLED
 ARG VITE_ACCOUNT_URL
-# Shown in Settings → About (a tag or commit).
+# Shown in Settings → About: the commit (or tag), and the release it belongs to (`git describe`, from CI; the
+# image has no .git to find it in).
 ARG LUMIO_BUILD
+ARG LUMIO_VERSION
 RUN pnpm build
 
 FROM node:24-alpine

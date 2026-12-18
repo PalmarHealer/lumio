@@ -21,3 +21,5 @@ interface ImportMeta {
 
 /** Which build this is (a tag or commit), set by vite.config. */
 declare const __LUMIO_BUILD__: string
+/** The release of this build ("0.1.27", "0.1.27+3" past it), empty when unknown. */
+declare const __LUMIO_VERSION__: string

@@ -66,7 +66,7 @@ export function SeekBar({ currentTime, duration, buffered, ranges, onSeek, frame
         onSeek(Math.min(Math.max(target, 0), duration))
       }}
       // Fingers get a taller strip to hit and the knob always shown.
-      className="group relative h-6 cursor-pointer touch-none select-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white/70 pointer-coarse:h-9"
+      className="group relative h-6 cursor-pointer touch-none select-none rounded-sm outline-none pointer-coarse:h-9"
       onPointerDown={(event) => {
         if (!duration) return
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -86,7 +86,7 @@ export function SeekBar({ currentTime, duration, buffered, ranges, onSeek, frame
       onPointerCancel={() => setScrub(null)}
       onPointerLeave={() => setHover(null)}
     >
-      <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover:h-1.5">
+      <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover:h-1.5 group-focus-visible:h-1.5">
         {duration > 0 &&
           (ranges ?? [[0, buffered]]).map(([start, end]) => (
             <div
@@ -99,7 +99,7 @@ export function SeekBar({ currentTime, duration, buffered, ranges, onSeek, frame
       </div>
       <div
         className={cn(
-          'absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow transition-transform group-hover:scale-100',
+          'absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow transition-transform group-hover:scale-100 group-focus-visible:scale-100',
           scrub !== null ? 'scale-100' : 'scale-0 pointer-coarse:scale-100',
         )}
         style={{ left: `${played * 100}%` }}

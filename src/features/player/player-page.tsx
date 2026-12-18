@@ -865,10 +865,15 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
         return
       }
       const target = event.target instanceof Element ? event.target : null
-      // Text fields, the open menus and the seek bar handle their own keys; Space/Enter on a focused button must
-      // press that button, not toggle playback.
-      if (target?.closest('input, textarea, select, [contenteditable], [role=menu], [role=slider], aside')) return
-      if ((event.key === ' ' || event.key === 'Enter') && target?.closest('button, a')) return
+      // Text fields and the open menus handle their own keys. Space is always play/pause, also on a focused button or
+      // the seek bar (focus stays on the last button pressed, e.g. settings, and Space would open it again); Enter
+      // still presses the focused button, and the seek bar keeps its own arrows.
+      const space = event.key === ' '
+      if (target?.closest('textarea, select, [contenteditable], [role=menu], [role=listbox], aside')) return
+      const input = target?.closest('input')
+      if (input && !(space && input.type === 'range')) return
+      if (!space && target?.closest('[role=slider]')) return
+      if (event.key === 'Enter' && target?.closest('button, a')) return
       if (!settings.keyboardShortcuts) return
       const el = video.current
       const handlers: Record<string, () => void> = {

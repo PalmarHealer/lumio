@@ -10,6 +10,11 @@ import { languageKey } from '@/lib/track-labels'
  * settings, with their text subtitles), they then start instantly and play offline, and once watched to the end they
  * are deleted again. Anything older than a week goes too, as does whatever doesn't fit the space allowed.
  * Downloads (see video-downloads) keep their files here too, pinned: never trimmed, expired or deleted when watched.
+ *
+ * The video files sit in the origin's private file system where the browser has it: a file there opens at once, also
+ * when it is many gigabytes (Firefox copies a Cache Storage file whole before it can play, seconds per gigabyte).
+ * Subtitles, and the videos of browsers without it, are in Cache Storage. Files stored there by older versions move
+ * over once, in the background (or when one is played first).
  */
 const CACHE_NAME = 'lumio-video-v1'
 const INDEX_KEY = 'lumio.videoCache.index'
@@ -36,6 +41,8 @@ interface Entry {
   pinned?: boolean
   /** The quality it was stored in: a bitrate (bit/s), or null for the original file (unset in older copies). */
   bitrate?: number | null
+  /** Where the video file is: the private file system, else (unset) Cache Storage. */
+  store?: 'file'
 }
 
 type Index = Record<string, Entry>
@@ -68,6 +75,82 @@ function saveIndex() {
 }
 
 const fileKey = (itemId: string) => new Request(`https://lumio.cache/video/${itemId}`)
+
+/** Whether the private file system can be written from the page (not in every browser yet). */
+const filesAvailable =
+  typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory && typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype
+let folder: Promise<FileSystemDirectoryHandle | null> | null = null
+/** The folder of the video files, or null when the browser has none (or refuses it, e.g. in a private window). */
+function videoFolder() {
+  folder ??= filesAvailable
+    ? navigator.storage
+        .getDirectory()
+        .then((root) => root.getDirectoryHandle('lumio-video', { create: true }))
+        .catch(() => null)
+    : Promise.resolve(null)
+  return folder
+}
+const fileName = (itemId: string) => `${itemId}.mp4`
+
+/** Writes a stream to a video file; nothing is kept when it breaks off. False when there is no file system. */
+async function writeFile(itemId: string, body: ReadableStream<Uint8Array>) {
+  const dir = await videoFolder()
+  if (!dir) return false
+  const handle = await dir.getFileHandle(fileName(itemId), { create: true })
+  try {
+    await body.pipeTo(await handle.createWritable())
+  } catch (error) {
+    await dir.removeEntry(fileName(itemId)).catch(() => undefined)
+    throw error
+  }
+  return true
+}
+
+async function removeFile(itemId: string) {
+  const dir = await videoFolder()
+  await dir?.removeEntry(fileName(itemId)).catch(() => undefined)
+}
+
+const moving = new Map<string, Promise<void>>()
+/** Moves a video stored in Cache Storage by an older version into the file system (once; kept where it is on failure). */
+function moveToFile(itemId: string) {
+  const running = moving.get(itemId)
+  if (running) return running
+  const job = (async () => {
+    const entry = index[itemId]
+    if (!entry || entry.store === 'file' || !filesAvailable) return
+    try {
+      const cache = await caches.open(CACHE_NAME)
+      const response = await cache.match(fileKey(itemId))
+      if (!response?.body) return
+      if (!(await writeFile(itemId, response.body))) return
+      // Deleted meanwhile: the copy goes too.
+      const current = index[itemId]
+      if (!current) {
+        await removeFile(itemId)
+        return
+      }
+      index[itemId] = { ...current, store: 'file' }
+      saveIndex()
+      await cache.delete(fileKey(itemId))
+    } catch {
+      // No room for a second copy, or refused: stays in Cache Storage and plays from there.
+    } finally {
+      moving.delete(itemId)
+    }
+  })()
+  moving.set(itemId, job)
+  return job
+}
+
+// Older copies move over in the background, one at a time, once the app has started.
+if (filesAvailable && videoCacheAvailable && Object.values(index).some((entry) => entry.store !== 'file')) {
+  window.setTimeout(() => {
+    void (async () => {
+      for (const itemId of Object.keys(index)) await moveToFile(itemId)
+    })()
+  }, 15_000)
+}
 const subtitleKey = (itemId: string, subtitle: number) => new Request(`https://lumio.cache/video/${itemId}/subtitle/${subtitle}`)
 
 export function useVideoCacheStats() {
@@ -121,8 +204,10 @@ export async function cachedVideo(itemId: string) {
   const entry = index[itemId]
   if (!videoCacheAvailable || !entry) return null
   try {
+    // A copy from an older version moves over first: one streamed copy instead of reading it whole for every play.
+    if (entry.store !== 'file') await moveToFile(itemId)
     const cache = await caches.open(CACHE_NAME)
-    const file = await cache.match(fileKey(itemId))
+    const file = await videoFile(itemId, cache)
     if (!file) {
       await forgetVideo(itemId)
       return null
@@ -132,10 +217,20 @@ export async function cachedVideo(itemId: string) {
       const response = await cache.match(subtitleKey(itemId, subtitle.index))
       if (response) subtitleUrls[subtitle.index] = URL.createObjectURL(await response.blob())
     }
-    return { url: URL.createObjectURL(await file.blob()), subtitleUrls, audioIndex: entry.audioIndex, streams: entry.streams }
+    return { url: URL.createObjectURL(file), subtitleUrls, audioIndex: entry.audioIndex, streams: entry.streams }
   } catch {
     return null
   }
+}
+
+/** The stored video as a file (from the file system: opened at once, read as it plays). */
+async function videoFile(itemId: string, cache: Cache): Promise<Blob | null> {
+  if (index[itemId]?.store === 'file') {
+    const dir = await videoFolder()
+    return (await dir?.getFileHandle(fileName(itemId)).then((handle) => handle.getFile()).catch(() => null)) ?? null
+  }
+  const response = await cache.match(fileKey(itemId))
+  return response ? response.blob() : null
 }
 
 export interface VideoCacheSettings {
@@ -224,7 +319,8 @@ export function downloadVideo(api: Api, session: { userId: string; accessToken: 
         }),
       )
       const cache = await caches.open(CACHE_NAME)
-      await cache.put(fileKey(itemId), new Response(counted, { headers: { 'Content-Type': 'video/mp4' } }))
+      const inFile = await writeFile(itemId, counted)
+      if (!inFile) await cache.put(fileKey(itemId), new Response(counted, { headers: { 'Content-Type': 'video/mp4' } }))
 
       // Text subtitles as WebVTT files next to it (image-based ones can't be converted).
       const subtitles: CachedSubtitle[] = []
@@ -239,7 +335,7 @@ export function downloadVideo(api: Api, session: { userId: string; accessToken: 
         subtitles.push({ index: stream.Index, language: stream.Language ?? undefined, title: stream.DisplayTitle ?? undefined })
       }
 
-      index[itemId] = { bytes, added: Date.now(), name: item.Name ?? '', audioIndex: audioIndex ?? undefined, subtitles, streams, pinned: settings.pinned || undefined, bitrate: asIs || settings.originalQuality ? null : settings.bitrate }
+      index[itemId] = { bytes, added: Date.now(), name: item.Name ?? '', audioIndex: audioIndex ?? undefined, subtitles, streams, pinned: settings.pinned || undefined, bitrate: asIs || settings.originalQuality ? null : settings.bitrate, store: inFile ? 'file' : undefined }
       saveIndex()
       if (!settings.pinned) await trimVideos(settings.maxBytes, itemId)
     } catch (error) {
@@ -248,6 +344,7 @@ export function downloadVideo(api: Api, session: { userId: string; accessToken: 
         .open(CACHE_NAME)
         .then((cache) => cache.delete(fileKey(itemId)))
         .catch(() => undefined)
+      await removeFile(itemId)
       if (settings.pinned) throw error
     } finally {
       inFlight.delete(itemId)
@@ -274,6 +371,7 @@ export async function forgetVideo(itemId: string) {
   delete index[itemId]
   saveIndex()
   if (!videoCacheAvailable) return
+  await removeFile(itemId)
   const cache = await caches.open(CACHE_NAME)
   await cache.delete(fileKey(itemId))
   for (const subtitle of entry?.subtitles ?? []) await cache.delete(subtitleKey(itemId, subtitle.index))

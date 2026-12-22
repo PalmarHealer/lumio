@@ -43,7 +43,7 @@ export function ItemReviews({ target, className }: { target: ReviewTarget; class
         )}
       </div>
       {reviews.isLoading && <Skeleton className="h-20 rounded-lg" />}
-      <div className="grid max-w-3xl gap-3">
+      <div className="grid gap-3">
         {own && <ReviewCard review={own} own onEdit={() => setEditing(true)} className="border-primary/30" />}
         {others.map((review) => (
           <ReviewCard key={review.id} review={review} />

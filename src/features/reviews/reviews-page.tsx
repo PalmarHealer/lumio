@@ -319,7 +319,7 @@ function Feed() {
   const list = feed.data?.pages.flat() ?? []
   if (feed.isError) return <p className="text-sm text-muted-foreground">{t.unavailable}</p>
   return (
-    <div className="grid max-w-3xl gap-3">
+    <div className="grid gap-3">
       {feed.isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-28 rounded-lg" />)}
       {feed.data && !list.length && <p className="text-sm text-muted-foreground">{t.feedEmpty}</p>}
       {list.map((review) => (
@@ -455,9 +455,9 @@ export function UserReviewsPage() {
       </h1>
       {status === 403 && <p className="text-sm text-muted-foreground">{t.notShared(name)}</p>}
       {reviews.isError && status !== 403 && <p className="text-sm text-muted-foreground">{t.unavailable}</p>}
-      {reviews.isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-28 max-w-3xl rounded-lg" />)}
+      {reviews.isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-28 rounded-lg" />)}
       {reviews.data && !reviews.data.length && <p className="text-sm text-muted-foreground">{t.theirEmpty(name)}</p>}
-      <div className="grid max-w-3xl gap-3">
+      <div className="grid gap-3">
         {reviews.data?.map((review) => (
           <ReviewCard key={review.id} review={review} showTitle own={review.user.id === session.userId} />
         ))}

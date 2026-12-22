@@ -154,7 +154,7 @@ function RecommendForm({ target, onDone }: { target: ReviewTarget; onDone: () =>
   )
 }
 
-/** "Recommended by …" on a title's page: who recommended it to the user, with their notes; each can be put away. */
+/** "Recommended by …" on a title's page: who recommended it to the user, with their notes; the X puts it away. */
 export function RecommendedBy({ media, className }: { media: string | null; className?: string }) {
   const t = useMessages(recommendationMessages)
   const recommendations = useMediaRecommendations(media)
@@ -163,39 +163,44 @@ export function RecommendedBy({ media, className }: { media: string | null; clas
   if (!received.length) return null
   const names = received.map((entry) => entry.from.name)
   const joined = names.length > 1 ? `${names.slice(0, -1).join(', ')} ${t.and} ${names[names.length - 1]}` : names[0]!
+  const withNotes = received.filter((entry) => entry.note)
   return (
     <div className={cn('max-w-2xl space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3', className)}>
-      <p className="flex items-center gap-2 text-sm font-medium">
-        <span className="flex -space-x-2">
-          {received.slice(0, 4).map((entry) => (
-            <ProfileAvatar key={entry.id} userId={entry.from.id} name={entry.from.name} tag={entry.from.imageTag} className="size-6 text-[0.6rem] ring-2 ring-background" />
-          ))}
-        </span>
-        {t.recommendedBy(joined)}
-      </p>
-      {received.map((entry) => (
-        <div key={entry.id} className="group flex items-start gap-2 text-sm">
-          <p className="min-w-0 flex-1 whitespace-pre-line break-words text-muted-foreground">
-            {entry.note && (
-              <>
-                <Link to={`/listen/user/${entry.from.id}`} className="font-medium text-foreground hover:underline">
-                  {entry.from.name}
-                </Link>
-                : {entry.note}
-              </>
-            )}
-          </p>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`${t.dismiss}: ${entry.from.name}`}
-            title={t.dismiss}
-            disabled={dismiss.isPending}
-            onClick={() => dismiss.mutate({ id: entry.id, dismissed: true })}
-          >
-            <IconX />
-          </Button>
-        </div>
+      <div className="flex items-start gap-2">
+        <p className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
+          <span className="flex shrink-0 -space-x-2">
+            {received.slice(0, 4).map((entry) => (
+              <ProfileAvatar key={entry.id} userId={entry.from.id} name={entry.from.name} tag={entry.from.imageTag} className="size-6 text-[0.6rem] ring-2 ring-background" />
+            ))}
+          </span>
+          {t.recommendedBy(joined)}
+        </p>
+        {/* Puts all of them away (each stays in the recommendations list until then). */}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="-mr-1 -mt-0.5 shrink-0"
+          aria-label={t.dismiss}
+          title={t.dismiss}
+          disabled={dismiss.isPending}
+          onClick={() => received.forEach((entry) => dismiss.mutate({ id: entry.id, dismissed: true }))}
+        >
+          <IconX />
+        </Button>
+      </div>
+      {withNotes.map((entry) => (
+        <p key={entry.id} className="whitespace-pre-line break-words text-sm text-muted-foreground">
+          {/* With one recommendation the name is already in the heading. */}
+          {received.length > 1 && (
+            <>
+              <Link to={`/listen/user/${entry.from.id}`} className="font-medium text-foreground hover:underline">
+                {entry.from.name}
+              </Link>
+              :{' '}
+            </>
+          )}
+          {entry.note}
+        </p>
       ))}
     </div>
   )
@@ -209,7 +214,7 @@ export function RecommendationsList() {
   const sent = useSentRecommendations()
   const list = side === 'received' ? received : sent
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <div className="flex gap-2">
         {(['received', 'sent'] as const).map((value) => (
           <Button key={value} size="sm" variant={side === value ? 'default' : 'outline'} onClick={() => setSide(value)}>

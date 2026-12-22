@@ -29,7 +29,7 @@ import { usePlayTarget } from './play-target'
 import { TrackPicker, type TrackChoice } from './track-picker'
 import { useEpisodes, useItem, useItemContents, useOtherVersions, useSeasons, useSeriesGuestStars, useSeriesPlayTarget, useSetFavorite, useSetPlayed, useSimilarItems } from './queries'
 import { useUserViews } from '@/features/home/queries'
-import { ItemReviews } from '@/features/reviews/item-reviews'
+import { ItemReviews, LumioRatingBadge } from '@/features/reviews/item-reviews'
 import { mediaOf, targetOf } from '@/features/reviews/reviews'
 import { RecommendButton, RecommendedBy } from '@/features/reviews/recommend-ui'
 import { MediaAdminMenu } from '@/features/admin/media-admin'
@@ -103,7 +103,11 @@ export function DetailPage() {
           {series && <p className="text-sm text-muted-foreground">{t.seriesPart(series.index + 1, series.films.length, series.name)}</p>}
           <OtherVersions item={item} />
           <RecommendedBy media={mediaOf(item)} />
-          {!hideRatings && <RatingBadges item={item} />}
+          {!hideRatings && (
+            <RatingBadges item={item}>
+              <LumioRatingBadge media={mediaOf(item)} />
+            </RatingBadges>
+          )}
           {!!item.Genres?.length && (
             <div className="flex flex-wrap gap-2">
               {item.Genres.map((genre) => (

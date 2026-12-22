@@ -8,7 +8,7 @@ import { relayedImage } from '@/features/social/social'
 import { useMessages } from '@/lib/i18n'
 import { itemHref } from '@/lib/item-links'
 import { tmdbUrl } from '@/lib/tmdb'
-import { ItemReviews } from './item-reviews'
+import { ItemReviews, LumioRatingBadge } from './item-reviews'
 import { RecommendButton, RecommendedBy } from './recommend-ui'
 import { reviewMessages } from './messages'
 import { canSearchTmdb, tmdbTarget, useLibraryMatch, useTmdbTitle } from './reviews'
@@ -60,6 +60,9 @@ export function TitlePage() {
             ))}
           </div>
           <RecommendedBy media={tmdbTarget(data).media} />
+          <div className="flex flex-wrap items-center gap-2 empty:hidden">
+            <LumioRatingBadge media={tmdbTarget(data).media} />
+          </div>
           {data.overview && <p className="max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{data.overview}</p>}
           <div className="flex flex-wrap gap-3">
             <RecommendButton target={tmdbTarget(data)} />

@@ -116,6 +116,16 @@ export function useMediaReviews(media: Media | null) {
   })
 }
 
+/** Just the colour of a rating, for an icon. */
+export const scoreText = (value: number) => (value >= 8 ? 'text-emerald-500' : value >= 6 ? 'text-lime-500' : value >= 4 ? 'text-amber-500' : 'text-red-500')
+
+/** The average rating of the user's own review and those they see (removed ones don't count), or null without any. */
+export function averageRating(data: { own: Review | null; others: Review[] } | undefined) {
+  const rated = [data?.own ?? null, ...(data?.others ?? [])].filter((review): review is Review => !!review && review.rating !== null && !review.removed)
+  if (!rated.length) return null
+  return { value: Math.round((rated.reduce((sum, review) => sum + review.rating!, 0) / rated.length) * 10) / 10, count: rated.length }
+}
+
 /** Someone's reviews; fails with status 403 when they don't share them with the user. */
 export function useUserReviews(userId: string | undefined) {
   const request = useLumioFetch()

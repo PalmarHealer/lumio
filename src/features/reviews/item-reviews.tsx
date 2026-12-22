@@ -1,4 +1,4 @@
-import { IconStar } from '@tabler/icons-react'
+import { IconMessageStar, IconStar } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link } from '@/components/link'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { reviewMessages } from './messages'
 import { ReviewCard, ReviewDialog, Score } from './review-ui'
-import { useMediaReviews, type ReviewTarget } from './reviews'
+import { averageRating, scoreText, useMediaReviews, type Media, type ReviewTarget } from './reviews'
 
 /**
  * The reviews on a title's page: the user's own (written, changed and deleted right here) and those of the people
@@ -20,20 +20,19 @@ export function ItemReviews({ target, className }: { target: ReviewTarget; class
   if (reviews.isError) return null
   const own = reviews.data?.own ?? null
   const others = reviews.data?.others ?? []
-  const rated = [own, ...others].filter((review) => review && review.rating !== null && !review.removed)
-  const average = rated.length ? rated.reduce((sum, review) => sum + review!.rating!, 0) / rated.length : null
+  const average = averageRating(reviews.data)
   return (
-    <section className={cn('space-y-4 px-4 sm:px-8', className)}>
+    <section id="reviews" className={cn('scroll-mt-24 space-y-4 px-4 sm:px-8', className)}>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold tracking-tight">
           <Link to="/reviews" className="hover:underline">
             {t.reviews}
           </Link>
         </h2>
-        {average !== null && (
+        {average && (
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Score value={Math.round(average * 10) / 10} />
-            {t.average(rated.length)}
+            <Score value={average.value} />
+            {t.average(average.count)}
           </span>
         )}
         {reviews.data && !own && (
@@ -52,5 +51,36 @@ export function ItemReviews({ target, className }: { target: ReviewTarget; class
       </div>
       <ReviewDialog target={target} review={own} open={editing} onOpenChange={setEditing} />
     </section>
+  )
+}
+
+/**
+ * The Lumio rating next to TMDB's and the Tomatometer at the top of a title's page: the average of the reviews the user
+ * sees there; it jumps down to them. Absent without any (or without the Lumio server).
+ */
+export function LumioRatingBadge({ media }: { media: Media | null }) {
+  const t = useMessages(reviewMessages)
+  const reviews = useMediaReviews(media)
+  const average = averageRating(reviews.data)
+  if (!average) return null
+  const text = average.value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+  return (
+    <a
+      href="#reviews"
+      title={`${t.score(text)} · ${t.average(average.count)}`}
+      onClick={(event) => {
+        event.preventDefault()
+        document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' })
+      }}
+      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <IconMessageStar className={cn('size-3.5', scoreText(average.value))} />
+      <span className="text-muted-foreground">Lumio</span>
+      <span className="tabular-nums">
+        {text}
+        <span className="text-muted-foreground">/10</span>
+      </span>
+      <span className="text-muted-foreground">({average.count})</span>
+    </a>
   )
 }

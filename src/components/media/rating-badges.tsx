@@ -1,5 +1,6 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { IconExternalLink, IconStarFilled } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
 import { formatRating } from '@/lib/format'
 import { useMessages } from '@/lib/i18n'
 import { tmdbUrl, useTmdbRating, type TmdbKind } from '@/lib/tmdb'
@@ -8,8 +9,8 @@ import { TomatoIcon } from './tomato-icon'
 
 const chip = 'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium'
 
-/** Ratings are plain info; where to read more lives in <ExternalLinks>. */
-export function RatingBadges({ item }: { item: BaseItemDto }) {
+/** Ratings are plain info; where to read more lives in <ExternalLinks>. `children` are more chips after them (Lumio's own). */
+export function RatingBadges({ item, children }: { item: BaseItemDto; children?: ReactNode }) {
   const tmdbId = item.ProviderIds?.Tmdb ?? undefined
   const kind: TmdbKind | undefined = item.Type === 'Movie' ? 'movie' : item.Type === 'Series' ? 'tv' : undefined
   const tmdb = useTmdbRating(kind, tmdbId)
@@ -18,10 +19,11 @@ export function RatingBadges({ item }: { item: BaseItemDto }) {
   const fromTmdb = tmdb.data != null
   const rating = tmdb.data ?? item.CommunityRating
 
-  if (!rating && !item.CriticRating) return null
+  if (!rating && !item.CriticRating && !children) return null
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    // A child chip may render nothing: then the row isn't there either.
+    <div className="flex flex-wrap items-center gap-2 empty:hidden">
       {!!rating && (
         <span className={chip} title={fromTmdb ? t.tmdbRating : t.communityRating}>
           <IconStarFilled className="size-3.5 text-yellow-400" />
@@ -36,6 +38,7 @@ export function RatingBadges({ item }: { item: BaseItemDto }) {
           {Math.round(item.CriticRating)}%
         </span>
       )}
+      {children}
     </div>
   )
 }

@@ -25,6 +25,7 @@ import { artistTags, artistsOfTrack, measureTrack, trackTags, type SoundTrack } 
 import { validTimeZone, wrappedFor, wrappedReady, wrappedYears } from './wrapped.ts'
 import { HomeMixes } from './home.ts'
 import type { Who } from './home-worker.ts'
+import { MAX_RECIPIENTS, RECOMMEND_FROM, mayRecommend, parseRecommendation, type RecommendFrom, type RecommendationRow } from './recommendations.ts'
 import { MEDIA, REVIEW_VISIBILITIES, canSeeReviews, parseReviewInput, redactionsFromRanges, reviewView, type ReviewRow, type ReviewVisibility } from './reviews.ts'
 import { LANGS, detectLanguage, localizeTitle, type Lang, type LanguageDeps, type LocalImage, type LocalImageKind, type Localized, type LocalizedMeta, type Texts, type VideoItem } from './languages.ts'
 
@@ -376,6 +377,42 @@ const PRIVACY_KEYS = Object.keys(DEFAULT_PRIVACY).filter((key) => typeof DEFAULT
 function maySeeReviews(viewer: string, owner: string) {
   const friends = viewer !== owner && store.follows(viewer, owner) && store.follows(owner, viewer)
   return canSeeReviews(store.privacy(owner).reviews, viewer === owner, friends)
+}
+
+/** Whether `sender` may recommend something to `recipient` (the recipient's setting decides). */
+function mayRecommendTo(sender: string, recipient: string) {
+  if (sender === recipient) return false
+  return mayRecommend(store.privacy(recipient).recommendFrom, store.follows(recipient, sender), store.follows(sender, recipient))
+}
+
+function recommendationsView(rows: RecommendationRow[]) {
+  const people = new Map<string, Person>()
+  const person = (id: string) => {
+    let known = people.get(id)
+    if (!known) {
+      known = store.person(id) ?? { id, name: '', imageTag: null }
+      people.set(id, known)
+    }
+    return known
+  }
+  return rows.map((row) => ({
+    id: row.id,
+    from: person(row.fromUser),
+    to: person(row.toUser),
+    media: row.media,
+    title: row.title,
+    year: row.year,
+    poster: row.poster,
+    itemId: row.itemId,
+    note: row.note,
+    created: row.created,
+    dismissed: row.dismissedAt !== null,
+  }))
+}
+
+/** What was recommended to the person, from those still allowed to (a changed setting also hides what came before). */
+function receivedRecommendations(userId: string, rows: RecommendationRow[]) {
+  return rows.filter((row) => row.toUser !== userId || mayRecommendTo(row.fromUser, userId))
 }
 
 /** Reviews as `viewer` gets them (the author's own in full; others' with blacked-out words left out). */
@@ -1861,6 +1898,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     const body = await readJson<Partial<Privacy>>(request)
     const change: Partial<Privacy> = Object.fromEntries(PRIVACY_KEYS.filter((key) => typeof body[key] === 'boolean').map((key) => [key, body[key]]))
     if (REVIEW_VISIBILITIES.includes(body.reviews as ReviewVisibility)) change.reviews = body.reviews
+    if (RECOMMEND_FROM.includes(body.recommendFrom as RecommendFrom)) change.recommendFrom = body.recommendFrom
     const privacy = store.setPrivacy(me.id, change)
     if (!privacy.shareActivity) for (const friend of store.friends(me.id)) push(friend, 'activity', { user: me, activity: null })
     return send(response, 200, privacy)
@@ -1939,6 +1977,70 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     const owner = userReviews[1]!
     if (!maySeeReviews(me.id, owner)) return send(response, 403, { error: 'Not shared', visibility: store.privacy(owner).reviews })
     return send(response, 200, reviewsFor(me.id, store.reviewsOf(owner, owner === me.id)))
+  }
+
+  // GET /recommendations/people: whom the user may recommend something to (their settings decide), friends first.
+  if (path === '/recommendations/people' && request.method === 'GET') {
+    const people = store.allPeople().filter((person) => mayRecommendTo(me.id, person.id))
+    const rank = (id: string) => (store.follows(me.id, id) ? 0 : 1) + (store.follows(id, me.id) ? 0 : 1)
+    return send(response, 200, people.sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)))
+  }
+
+  // POST /recommendations {media, title, year, poster, itemId, note, to: [user ids]}: recommends a title to people
+  // (to each only if their setting allows it); says to whom it went and to whom not.
+  if (path === '/recommendations' && request.method === 'POST') {
+    const input = parseRecommendation(await readJson<unknown>(request).catch(() => null), MEDIA)
+    if (!input) return send(response, 400, { error: `Bad recommendation (at most ${MAX_RECIPIENTS} people)` })
+    const sent: string[] = []
+    const refused: string[] = []
+    for (const to of input.to) {
+      if (!mayRecommendTo(me.id, to)) {
+        refused.push(to)
+        continue
+      }
+      const row = store.recommend(me.id, to, input)
+      push(to, 'recommendation', recommendationsView([row])[0])
+      sent.push(to)
+    }
+    return send(response, 200, { sent, refused })
+  }
+
+  // GET /me/recommendations[?all=1]: what was recommended to the user (with those they put away, if asked).
+  // GET /me/recommendations/sent: what they recommended to others.
+  if (path === '/me/recommendations' && request.method === 'GET') {
+    return send(response, 200, recommendationsView(receivedRecommendations(me.id, store.recommendationsFor(me.id, url.searchParams.get('all') === '1'))))
+  }
+  if (path === '/me/recommendations/sent' && request.method === 'GET') return send(response, 200, recommendationsView(store.recommendationsBy(me.id)))
+
+  // GET /recommendations/media/:media: a title's recommendations to and from the user.
+  const mediaRecommendations = path.match(/^\/recommendations\/media\/([^/]+)$/)
+  if (mediaRecommendations && request.method === 'GET') {
+    const media = decodeURIComponent(mediaRecommendations[1]!)
+    if (!MEDIA.test(media)) return send(response, 400, { error: 'Bad title' })
+    const rows = receivedRecommendations(me.id, store.recommendationsOfMedia(me.id, media))
+    const view = recommendationsView(rows)
+    return send(response, 200, { received: view.filter((entry) => entry.to.id === me.id), sent: view.filter((entry) => entry.from.id === me.id) })
+  }
+
+  // PUT /recommendations/:id/dismissed {dismissed}: the recipient puts a recommendation away (or back).
+  // DELETE /recommendations/:id: the sender takes it back, or the recipient deletes it.
+  const recommendation = path.match(/^\/recommendations\/([0-9a-f-]{36})(\/dismissed)?$/i)
+  if (recommendation) {
+    const row = store.recommendation(recommendation[1]!)
+    if (!row || (row.toUser !== me.id && row.fromUser !== me.id)) return send(response, 404, { error: 'No such recommendation' })
+    if (recommendation[2] && request.method === 'PUT') {
+      if (row.toUser !== me.id) return send(response, 403, { error: 'Only the recipient' })
+      const body = await readJson<{ dismissed?: unknown }>(request).catch(() => null)
+      if (typeof body?.dismissed !== 'boolean') return send(response, 400, { error: 'Expected dismissed' })
+      store.setRecommendationDismissed(row.id, body.dismissed)
+      return send(response, 204)
+    }
+    if (!recommendation[2] && request.method === 'DELETE') {
+      store.deleteRecommendation(row.id)
+      if (row.fromUser === me.id) push(row.toUser, 'recommendation', null)
+      return send(response, 204)
+    }
+    return send(response, 405, { error: 'Not allowed' })
   }
 
   // GET /admin/reviews?search=&filter=all|moderated|hidden&offset=: reviews to moderate (not of people who keep theirs

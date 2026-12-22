@@ -4,6 +4,7 @@ import type { LibraryImport } from './library-imports.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { Label, Localized, LocalizedMeta } from './languages.ts'
+import type { RecommendFrom, RecommendationInput, RecommendationRow } from './recommendations.ts'
 import { relocateRedactions, type Media, type Redaction, type ReviewInput, type ReviewRow, type ReviewVisibility } from './reviews.ts'
 
 /**
@@ -31,6 +32,8 @@ export interface Privacy {
   shareTaste: boolean
   /** Who sees the person's reviews (see reviews.ts). */
   reviews: ReviewVisibility
+  /** Who may recommend films and series to the person (see recommendations.ts). */
+  recommendFrom: RecommendFrom
 }
 
 /** A separation worker as kept (see stem-workers.ts). */
@@ -60,7 +63,7 @@ function stemWorkerRow(row: Record<string, unknown>): StemWorkerRow {
   }
 }
 
-export const DEFAULT_PRIVACY: Privacy = { showPlaylists: true, showFollowing: true, showFollowers: true, shareActivity: true, shareTaste: true, reviews: 'public' }
+export const DEFAULT_PRIVACY: Privacy = { showPlaylists: true, showFollowing: true, showFollowers: true, shareActivity: true, shareTaste: true, reviews: 'public', recommendFrom: 'following' }
 
 export interface Person {
   id: string
@@ -178,6 +181,22 @@ function playOf(row: Record<string, string | number | null>): Play {
   }
 }
 
+function recommendationRow(row: Record<string, unknown>): RecommendationRow {
+  return {
+    id: String(row.id),
+    fromUser: String(row.from_user),
+    toUser: String(row.to_user),
+    media: String(row.media),
+    title: String(row.title),
+    year: row.year === null || row.year === undefined ? null : Number(row.year),
+    poster: row.poster === null || row.poster === undefined ? null : String(row.poster),
+    itemId: row.item_id === null || row.item_id === undefined ? null : String(row.item_id),
+    note: String(row.note),
+    created: Number(row.created),
+    dismissedAt: row.dismissed_at === null || row.dismissed_at === undefined ? null : Number(row.dismissed_at),
+  }
+}
+
 function reviewRow(row: Record<string, unknown>): ReviewRow {
   const number = (value: unknown) => (value === null || value === undefined ? null : Number(value))
   const text = (value: unknown) => (value === null || value === undefined ? null : String(value))
@@ -232,6 +251,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, media TEXT NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, item_id TEXT, rating INTEGER, text TEXT NOT NULL, spoiler INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, redactions TEXT NOT NULL DEFAULT '[]', removed_at INTEGER, removed_by TEXT, moderated_at INTEGER, moderated_by TEXT, UNIQUE (user_id, media));
       CREATE INDEX IF NOT EXISTS reviews_media ON reviews (media);
       CREATE INDEX IF NOT EXISTS reviews_updated ON reviews (updated);
+      CREATE TABLE IF NOT EXISTS recommendations (id TEXT PRIMARY KEY, from_user TEXT NOT NULL, to_user TEXT NOT NULL, media TEXT NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, item_id TEXT, note TEXT NOT NULL, created INTEGER NOT NULL, dismissed_at INTEGER, UNIQUE (from_user, to_user, media));
+      CREATE INDEX IF NOT EXISTS recommendations_to ON recommendations (to_user, created);
       CREATE TABLE IF NOT EXISTS library_imports (user_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, ext_id TEXT NOT NULL, data TEXT NOT NULL, matched_id TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, source, kind, ext_id));
     `)
     // How a play went (music too): why it started and ended, where it came from, shuffle, from the device, buffering.
@@ -909,5 +930,66 @@ export class Store {
     const total = Number((this.db.prepare(`SELECT count(*) AS n ${clause}`).get(...params) as { n: number }).n)
     const rows = this.db.prepare(`SELECT r.* ${clause} ORDER BY r.updated DESC LIMIT ? OFFSET ?`).all(...params, limit, offset)
     return { total, rows: rows.map((row) => reviewRow(row as Record<string, unknown>)) }
+  }
+
+  // ---- recommendations (see recommendations.ts) ----
+
+  /**
+   * Sends a recommendation to one person (again: the note and time are new, and it comes back if they had put it
+   * away). The row as it is now.
+   */
+  recommend(from: string, to: string, input: Omit<RecommendationInput, 'to'>): RecommendationRow {
+    const existing = this.db.prepare('SELECT id FROM recommendations WHERE from_user = ? AND to_user = ? AND media = ?').get(from, to, input.media) as { id: string } | undefined
+    this.db
+      .prepare(
+        `INSERT INTO recommendations (id, from_user, to_user, media, title, year, poster, item_id, note, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(from_user, to_user, media) DO UPDATE SET title = excluded.title, year = excluded.year, poster = excluded.poster, item_id = excluded.item_id,
+         note = excluded.note, created = excluded.created, dismissed_at = NULL`,
+      )
+      .run(existing?.id ?? randomUUID(), from, to, input.media, input.title, input.year, input.poster, input.itemId, input.note, Date.now())
+    return recommendationRow(this.db.prepare('SELECT * FROM recommendations WHERE from_user = ? AND to_user = ? AND media = ?').get(from, to, input.media) as Record<string, unknown>)
+  }
+
+  recommendation(id: string): RecommendationRow | null {
+    const row = this.db.prepare('SELECT * FROM recommendations WHERE id = ?').get(id)
+    return row ? recommendationRow(row as Record<string, unknown>) : null
+  }
+
+  /** What was recommended to the person, newest first (without those they put away, unless asked). */
+  recommendationsFor(userId: string, includeDismissed = false): RecommendationRow[] {
+    return this.db
+      .prepare(`SELECT * FROM recommendations WHERE to_user = ? ${includeDismissed ? '' : 'AND dismissed_at IS NULL'} ORDER BY created DESC LIMIT 500`)
+      .all(userId)
+      .map((row) => recommendationRow(row as Record<string, unknown>))
+  }
+
+  /** What the person recommended to others, newest first. */
+  recommendationsBy(userId: string): RecommendationRow[] {
+    return this.db.prepare('SELECT * FROM recommendations WHERE from_user = ? ORDER BY created DESC LIMIT 500').all(userId).map((row) => recommendationRow(row as Record<string, unknown>))
+  }
+
+  /** The recommendations of one title, to or from the person. */
+  recommendationsOfMedia(userId: string, media: string): RecommendationRow[] {
+    return this.db
+      .prepare('SELECT * FROM recommendations WHERE media = ? AND (to_user = ? OR from_user = ?) ORDER BY created DESC')
+      .all(media, userId, userId)
+      .map((row) => recommendationRow(row as Record<string, unknown>))
+  }
+
+  setRecommendationDismissed(id: string, dismissed: boolean) {
+    this.db.prepare('UPDATE recommendations SET dismissed_at = ? WHERE id = ?').run(dismissed ? Date.now() : null, id)
+  }
+
+  deleteRecommendation(id: string) {
+    this.db.prepare('DELETE FROM recommendations WHERE id = ?').run(id)
+  }
+
+  /** Everyone who used Lumio (to pick whom to recommend something to). */
+  allPeople(): Person[] {
+    return (this.db.prepare('SELECT id, name, image_tag FROM users ORDER BY name').all() as Array<{ id: string; name: string; image_tag: string | null }>).map((row) => ({
+      id: row.id,
+      name: row.name,
+      imageTag: row.image_tag,
+    }))
   }
 }

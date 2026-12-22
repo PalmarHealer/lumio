@@ -866,13 +866,13 @@ export class Store {
     return this.db.prepare('SELECT * FROM reviews WHERE media = ? AND removed_at IS NULL ORDER BY updated DESC').all(media).map((row) => reviewRow(row as Record<string, unknown>))
   }
 
-  /** The newest reviews by these people, before a time (for the feed). */
-  reviewsBy(userIds: string[], before: number, limit: number): ReviewRow[] {
+  /** The newest reviews by these people, before a time (and, at that very time, before an id) for the feed. */
+  reviewsBy(userIds: string[], before: number, beforeId: string, limit: number): ReviewRow[] {
     if (!userIds.length) return []
     const marks = userIds.map(() => '?').join(',')
     return this.db
-      .prepare(`SELECT * FROM reviews WHERE user_id IN (${marks}) AND removed_at IS NULL AND updated < ? ORDER BY updated DESC LIMIT ?`)
-      .all(...userIds, before, limit)
+      .prepare(`SELECT * FROM reviews WHERE user_id IN (${marks}) AND removed_at IS NULL AND (updated < ? OR (updated = ? AND id < ?)) ORDER BY updated DESC, id DESC LIMIT ?`)
+      .all(...userIds, before, before, beforeId, limit)
       .map((row) => reviewRow(row as Record<string, unknown>))
   }
 

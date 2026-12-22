@@ -107,3 +107,21 @@ test('store: one review per person and title, moderation survives edits', () => 
 
   assert.equal(store.deleteReviews('a', ['movie:949', 'movie:1']), 1)
 })
+
+test('store: the feed pages through reviews changed in the same millisecond', (t) => {
+  const store = new Store(dir)
+  t.mock.method(Date, 'now', () => 1_000)
+  for (let i = 1; i <= 5; i++) store.putReview('feed', `movie:${i}00`, input(`number ${i}`))
+  const seen: string[] = []
+  let before = Number.MAX_SAFE_INTEGER
+  let beforeId = ''
+  for (;;) {
+    const page = store.reviewsBy(['feed'], before, beforeId, 2)
+    if (!page.length) break
+    seen.push(...page.map((row) => row.media))
+    before = page[page.length - 1]!.updated
+    beforeId = page[page.length - 1]!.id
+  }
+  assert.equal(seen.length, 5)
+  assert.equal(new Set(seen).size, 5)
+})

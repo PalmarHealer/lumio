@@ -146,10 +146,15 @@ function RedactDialog({ review, onClose }: { review: Review; onClose: () => void
   const textRef = useRef<HTMLDivElement>(null)
 
   /** Where in the text a point of the selection lies (the text is drawn as spans that know their start). */
+  // Where a selection's end lies in the text: the length of the text up to it (also when the end sits on an element,
+  // e.g. after a triple click). The pieces hold the text exactly, so that is its position.
   const offsetOf = (node: Node, offset: number) => {
-    const element = (node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element))?.closest<HTMLElement>('[data-start]')
-    if (!element || !textRef.current?.contains(element)) return null
-    return Number(element.dataset.start) + (node.nodeType === Node.TEXT_NODE ? offset : 0)
+    const text = textRef.current
+    if (!text || !text.contains(node)) return null
+    const before = document.createRange()
+    before.setStart(text, 0)
+    before.setEnd(node, offset)
+    return Math.min(before.toString().length, review.text.length)
   }
   const addSelection = () => {
     const selection = window.getSelection()
@@ -174,10 +179,10 @@ function RedactDialog({ review, onClose }: { review: Review; onClose: () => void
 
   const save = () =>
     redact.mutate(
-      { id: review.id, ranges, dormant },
+      { id: review.id, ranges, dormant, updated: review.updated },
       {
         onSuccess: onClose,
-        onError: () => toast.error(t.failed),
+        onError: (error) => toast.error(error.message.includes('409') ? t.changedMeanwhile : t.failed),
       },
     )
   return (

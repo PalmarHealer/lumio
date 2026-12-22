@@ -142,10 +142,10 @@ export function useReviewFeed() {
   const request = useLumioFetch()
   return useInfiniteQuery({
     queryKey: ['reviews', 'feed'],
-    initialPageParam: 0,
+    initialPageParam: '',
     retry: false,
-    queryFn: async ({ pageParam }) => json<Review[]>(await request(`/reviews/feed${pageParam ? `?before=${pageParam}` : ''}`)),
-    getNextPageParam: (last) => (last.length >= 50 ? last[last.length - 1]!.updated : undefined),
+    queryFn: async ({ pageParam }) => json<Review[]>(await request(`/reviews/feed${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ''}`)),
+    getNextPageParam: (last) => (last.length >= 50 ? `${last[last.length - 1]!.updated}:${last[last.length - 1]!.id}` : undefined),
   })
 }
 
@@ -196,8 +196,9 @@ export function useModerate() {
   const done = () => void queryClient.invalidateQueries({ queryKey: ['reviews'] })
   return {
     redact: useMutation({
-      mutationFn: async ({ id, ranges, dormant }: { id: string; ranges: Array<{ start: number; end: number }>; dormant: string[] }) =>
-        json<Review>(await request(`/admin/reviews/${id}/redactions`, { method: 'PUT', body: JSON.stringify({ ranges, dormant }) })),
+      // `updated`: of the text the positions belong to (the server refuses them with 409 if it changed since).
+      mutationFn: async ({ id, ranges, dormant, updated }: { id: string; ranges: Array<{ start: number; end: number }>; dormant: string[]; updated: number }) =>
+        json<Review>(await request(`/admin/reviews/${id}/redactions`, { method: 'PUT', body: JSON.stringify({ ranges, dormant, updated }) })),
       onSuccess: done,
     }),
     hide: useMutation({

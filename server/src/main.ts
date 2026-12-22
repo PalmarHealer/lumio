@@ -385,7 +385,17 @@ function mayRecommendTo(sender: string, recipient: string) {
   return mayRecommend(store.privacy(recipient).recommendFrom, store.follows(recipient, sender), store.follows(sender, recipient))
 }
 
-function recommendationsView(rows: RecommendationRow[]) {
+/** A path segment, decoded; '' for a broken percent-encoding (which then fails the check that follows). */
+function decodedSegment(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return ''
+  }
+}
+
+/** For the sender (`forSender`) without whether the recipient put it away: that stays the recipient's business. */
+function recommendationsView(rows: RecommendationRow[], forSender = false) {
   const people = new Map<string, Person>()
   const person = (id: string) => {
     let known = people.get(id)
@@ -406,7 +416,7 @@ function recommendationsView(rows: RecommendationRow[]) {
     itemId: row.itemId,
     note: row.note,
     created: row.created,
-    dismissed: row.dismissedAt !== null,
+    dismissed: !forSender && row.dismissedAt !== null,
   }))
 }
 
@@ -1939,8 +1949,8 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // PUT /me/reviews/:media {title, year, poster, itemId, rating, text, spoiler}: writes the user's review of a title.
   // DELETE /me/reviews/:media: takes it back.
   const ownReview = path.match(/^\/me\/reviews\/([^/]+)$/)
-  if (ownReview && MEDIA.test(decodeURIComponent(ownReview[1]!))) {
-    const media = decodeURIComponent(ownReview[1]!)
+  if (ownReview && MEDIA.test(decodedSegment(ownReview[1]!))) {
+    const media = decodedSegment(ownReview[1]!)
     if (request.method === 'PUT') {
       const input = parseReviewInput(await readJson<unknown>(request).catch(() => null))
       if (!input) return send(response, 400, { error: 'Bad review' })
@@ -1956,7 +1966,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // theirs (not everyone's: a title's page shows the people one chose to follow).
   const mediaReviews = path.match(/^\/reviews\/media\/([^/]+)$/)
   if (mediaReviews && request.method === 'GET') {
-    const media = decodeURIComponent(mediaReviews[1]!)
+    const media = decodedSegment(mediaReviews[1]!)
     if (!MEDIA.test(media)) return send(response, 400, { error: 'Bad title' })
     const following = new Set(store.following(me.id))
     const own = store.review(me.id, media)
@@ -1964,11 +1974,12 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return send(response, 200, { own: own ? reviewsFor(me.id, [own])[0] : null, others: reviewsFor(me.id, others) })
   }
 
-  // GET /reviews/feed?before=…: the newest reviews of the people the user follows (as their settings allow).
+  // GET /reviews/feed?before=<updated>:<id>: the newest reviews of the people the user follows (as their settings allow),
+  // after the last one of the page before (both parts, so reviews changed in the same millisecond aren't skipped).
   if (path === '/reviews/feed' && request.method === 'GET') {
-    const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
+    const [beforeAt, beforeId] = (url.searchParams.get('before') ?? '').split(':')
     const authors = store.following(me.id).filter((id) => maySeeReviews(me.id, id))
-    return send(response, 200, reviewsFor(me.id, store.reviewsBy(authors, before, 50)))
+    return send(response, 200, reviewsFor(me.id, store.reviewsBy(authors, Number(beforeAt) || Number.MAX_SAFE_INTEGER, beforeId ?? '', 50)))
   }
 
   // GET /users/:id/reviews: someone's reviews, if their setting lets the user see them (403 otherwise).
@@ -2010,16 +2021,18 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   if (path === '/me/recommendations' && request.method === 'GET') {
     return send(response, 200, recommendationsView(receivedRecommendations(me.id, store.recommendationsFor(me.id, url.searchParams.get('all') === '1'))))
   }
-  if (path === '/me/recommendations/sent' && request.method === 'GET') return send(response, 200, recommendationsView(store.recommendationsBy(me.id)))
+  if (path === '/me/recommendations/sent' && request.method === 'GET') return send(response, 200, recommendationsView(store.recommendationsBy(me.id), true))
 
   // GET /recommendations/media/:media: a title's recommendations to and from the user.
   const mediaRecommendations = path.match(/^\/recommendations\/media\/([^/]+)$/)
   if (mediaRecommendations && request.method === 'GET') {
-    const media = decodeURIComponent(mediaRecommendations[1]!)
+    const media = decodedSegment(mediaRecommendations[1]!)
     if (!MEDIA.test(media)) return send(response, 400, { error: 'Bad title' })
     const rows = receivedRecommendations(me.id, store.recommendationsOfMedia(me.id, media))
-    const view = recommendationsView(rows)
-    return send(response, 200, { received: view.filter((entry) => entry.to.id === me.id), sent: view.filter((entry) => entry.from.id === me.id) })
+    return send(response, 200, {
+      received: recommendationsView(rows.filter((row) => row.toUser === me.id)),
+      sent: recommendationsView(rows.filter((row) => row.fromUser === me.id), true),
+    })
   }
 
   // PUT /recommendations/:id/dismissed {dismissed}: the recipient puts a recommendation away (or back).
@@ -2062,13 +2075,16 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   if (moderate) {
     if (!isAdmin(tokenOf(request, url))) return send(response, 403, { error: 'Administrators only' })
     const review = store.reviewById(moderate[1]!)
-    if (!review) return send(response, 404, { error: 'No such review' })
+    // Kept private, nobody else sees it: not even administrators (like the moderation list).
+    if (!review || store.privacy(review.userId).reviews === 'private') return send(response, 404, { error: 'No such review' })
     if (!moderate[2] && request.method === 'DELETE') {
       store.deleteReviewById(review.id)
       return send(response, 204)
     }
     if (moderate[2] === '/redactions' && request.method === 'PUT') {
-      const body = await readJson<{ ranges?: unknown; dormant?: unknown }>(request).catch(() => null)
+      const body = await readJson<{ ranges?: unknown; dormant?: unknown; updated?: unknown }>(request).catch(() => null)
+      // The positions belong to the text the administrator saw: changed since, they would black out other words.
+      if (body?.updated !== review.updated) return send(response, 409, { error: 'The review changed meanwhile' })
       const redactions = redactionsFromRanges(review.text, body?.ranges, body?.dormant, review.redactions)
       if (!redactions) return send(response, 400, { error: 'Bad ranges' })
       store.setReviewRedactions(review.id, redactions, me.id)

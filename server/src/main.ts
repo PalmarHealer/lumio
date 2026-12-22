@@ -25,6 +25,7 @@ import { artistTags, artistsOfTrack, measureTrack, trackTags, type SoundTrack } 
 import { validTimeZone, wrappedFor, wrappedReady, wrappedYears } from './wrapped.ts'
 import { HomeMixes } from './home.ts'
 import type { Who } from './home-worker.ts'
+import { MEDIA, REVIEW_VISIBILITIES, canSeeReviews, parseReviewInput, redactionsFromRanges, reviewView, type ReviewRow, type ReviewVisibility } from './reviews.ts'
 import { LANGS, detectLanguage, localizeTitle, type Lang, type LanguageDeps, type LocalImage, type LocalImageKind, type Localized, type LocalizedMeta, type Texts, type VideoItem } from './languages.ts'
 
 /**
@@ -146,9 +147,10 @@ const RELAY_SERVICES: Record<string, RelayService> = {
   // brings its episodes). Ratings move slowly.
   tmdb: {
     base: 'https://api.themoviedb.org/3/',
-    paths: /^(movie\/\d+(\/images)?|tv\/\d+(\/images|\/season\/\d+)?|collection\/\d+)$/,
+    paths: /^(movie\/\d+(\/images)?|tv\/\d+(\/images|\/season\/\d+)?|collection\/\d+|search\/(multi|movie|tv)|find\/tt\d{1,10})$/,
     key: { param: 'api_key', value: process.env.TMDB_API_KEY?.trim() },
-    ttl: 7 * 24 * HOUR,
+    // Searches (for reviewing titles outside the library) change as TMDb grows: a day.
+    ttl: (status, path) => (path.startsWith('search/') ? 24 * HOUR : 7 * 24 * HOUR),
     spacing: 50,
     keep: (status) => status < 400 || status === 404,
   },
@@ -366,7 +368,29 @@ function profileFor(viewer: string, id: string) {
   }
 }
 
-const PRIVACY_KEYS = Object.keys(DEFAULT_PRIVACY) as Array<keyof Privacy>
+const PRIVACY_KEYS = Object.keys(DEFAULT_PRIVACY).filter((key) => typeof DEFAULT_PRIVACY[key as keyof Privacy] === 'boolean') as Array<keyof Privacy>
+
+// ---- reviews (see reviews.ts) ----
+
+/** Whether `viewer` may see `owner`'s reviews (their own always; others' as the owner's privacy setting allows). */
+function maySeeReviews(viewer: string, owner: string) {
+  const friends = viewer !== owner && store.follows(viewer, owner) && store.follows(owner, viewer)
+  return canSeeReviews(store.privacy(owner).reviews, viewer === owner, friends)
+}
+
+/** Reviews as `viewer` gets them (the author's own in full; others' with blacked-out words left out). */
+function reviewsFor(viewer: string, rows: ReviewRow[], admin = false) {
+  const people = new Map<string, Person>()
+  const person = (id: string) => {
+    let known = people.get(id)
+    if (!known) {
+      known = store.person(id) ?? { id, name: '', imageTag: null }
+      people.set(id, known)
+    }
+    return known
+  }
+  return rows.map((row) => reviewView(row, person(row.userId), row.userId === viewer ? 'author' : admin ? 'admin' : 'other'))
+}
 
 // ---- the web app ----
 
@@ -1835,7 +1859,8 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // PUT /me/privacy
   if (path === '/me/privacy' && request.method === 'PUT') {
     const body = await readJson<Partial<Privacy>>(request)
-    const change = Object.fromEntries(PRIVACY_KEYS.filter((key) => typeof body[key] === 'boolean').map((key) => [key, body[key]]))
+    const change: Partial<Privacy> = Object.fromEntries(PRIVACY_KEYS.filter((key) => typeof body[key] === 'boolean').map((key) => [key, body[key]]))
+    if (REVIEW_VISIBILITIES.includes(body.reviews as ReviewVisibility)) change.reviews = body.reviews
     const privacy = store.setPrivacy(me.id, change)
     if (!privacy.shareActivity) for (const friend of store.friends(me.id)) push(friend, 'activity', { user: me, activity: null })
     return send(response, 200, privacy)
@@ -1862,6 +1887,99 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // GET /users/:id
   const user = path.match(/^\/users\/([0-9a-f-]{32,36})$/i)
   if (user && request.method === 'GET') return send(response, 200, profileFor(me.id, user[1]!))
+
+  // GET /me/reviews: the user's own reviews (also those an administrator hid, marked).
+  // POST /me/reviews/delete {media: [...]}: deletes several at once.
+  if (path === '/me/reviews' && request.method === 'GET') return send(response, 200, reviewsFor(me.id, store.reviewsOf(me.id, true)))
+  if (path === '/me/reviews/delete' && request.method === 'POST') {
+    const body = await readJson<{ media?: unknown }>(request).catch(() => null)
+    const media = Array.isArray(body?.media) ? body.media.filter((entry): entry is string => typeof entry === 'string' && MEDIA.test(entry)) : []
+    if (!media.length || media.length > 500) return send(response, 400, { error: 'Bad titles' })
+    return send(response, 200, { deleted: store.deleteReviews(me.id, media) })
+  }
+
+  // PUT /me/reviews/:media {title, year, poster, itemId, rating, text, spoiler}: writes the user's review of a title.
+  // DELETE /me/reviews/:media: takes it back.
+  const ownReview = path.match(/^\/me\/reviews\/([^/]+)$/)
+  if (ownReview && MEDIA.test(decodeURIComponent(ownReview[1]!))) {
+    const media = decodeURIComponent(ownReview[1]!)
+    if (request.method === 'PUT') {
+      const input = parseReviewInput(await readJson<unknown>(request).catch(() => null))
+      if (!input) return send(response, 400, { error: 'Bad review' })
+      return send(response, 200, reviewsFor(me.id, [store.putReview(me.id, media, input)])[0])
+    }
+    if (request.method === 'DELETE') {
+      store.deleteReviews(me.id, [media])
+      return send(response, 204)
+    }
+  }
+
+  // GET /reviews/media/:media: the user's own review of a title and those of the people they follow who let them see
+  // theirs (not everyone's: a title's page shows the people one chose to follow).
+  const mediaReviews = path.match(/^\/reviews\/media\/([^/]+)$/)
+  if (mediaReviews && request.method === 'GET') {
+    const media = decodeURIComponent(mediaReviews[1]!)
+    if (!MEDIA.test(media)) return send(response, 400, { error: 'Bad title' })
+    const following = new Set(store.following(me.id))
+    const own = store.review(me.id, media)
+    const others = store.reviewsOfMedia(media).filter((row) => row.userId !== me.id && following.has(row.userId) && maySeeReviews(me.id, row.userId))
+    return send(response, 200, { own: own ? reviewsFor(me.id, [own])[0] : null, others: reviewsFor(me.id, others) })
+  }
+
+  // GET /reviews/feed?before=…: the newest reviews of the people the user follows (as their settings allow).
+  if (path === '/reviews/feed' && request.method === 'GET') {
+    const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
+    const authors = store.following(me.id).filter((id) => maySeeReviews(me.id, id))
+    return send(response, 200, reviewsFor(me.id, store.reviewsBy(authors, before, 50)))
+  }
+
+  // GET /users/:id/reviews: someone's reviews, if their setting lets the user see them (403 otherwise).
+  const userReviews = path.match(/^\/users\/([0-9a-f-]{32,36})\/reviews$/i)
+  if (userReviews && request.method === 'GET') {
+    const owner = userReviews[1]!
+    if (!maySeeReviews(me.id, owner)) return send(response, 403, { error: 'Not shared', visibility: store.privacy(owner).reviews })
+    return send(response, 200, reviewsFor(me.id, store.reviewsOf(owner, owner === me.id)))
+  }
+
+  // GET /admin/reviews?search=&filter=all|moderated|hidden&offset=: reviews to moderate (not of people who keep theirs
+  // private, which nobody else sees).
+  if (path === '/admin/reviews' && request.method === 'GET') {
+    if (!isAdmin(tokenOf(request, url))) return send(response, 403, { error: 'Administrators only' })
+    const filter = url.searchParams.get('filter')
+    const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0)
+    const page = store.reviewsForModeration((url.searchParams.get('search') ?? '').slice(0, 200).trim(), filter === 'moderated' || filter === 'hidden' ? filter : 'all', offset, 50)
+    return send(response, 200, { total: page.total, rows: reviewsFor(me.id, page.rows, true) })
+  }
+
+  // Administrators can only take away (see reviews.ts):
+  // PUT /admin/reviews/:id/redactions {ranges: [{start, end}], dormant: [words to keep blacked out]}: blacks out
+  //   stretches of the author's text (the words come from the text itself, never from the request).
+  // PUT /admin/reviews/:id/hidden {hidden}: hides the review from everyone but its author, or shows it again.
+  // DELETE /admin/reviews/:id: deletes it.
+  const moderate = path.match(/^\/admin\/reviews\/([0-9a-f-]{36})(\/redactions|\/hidden)?$/i)
+  if (moderate) {
+    if (!isAdmin(tokenOf(request, url))) return send(response, 403, { error: 'Administrators only' })
+    const review = store.reviewById(moderate[1]!)
+    if (!review) return send(response, 404, { error: 'No such review' })
+    if (!moderate[2] && request.method === 'DELETE') {
+      store.deleteReviewById(review.id)
+      return send(response, 204)
+    }
+    if (moderate[2] === '/redactions' && request.method === 'PUT') {
+      const body = await readJson<{ ranges?: unknown; dormant?: unknown }>(request).catch(() => null)
+      const redactions = redactionsFromRanges(review.text, body?.ranges, body?.dormant, review.redactions)
+      if (!redactions) return send(response, 400, { error: 'Bad ranges' })
+      store.setReviewRedactions(review.id, redactions, me.id)
+      return send(response, 200, reviewsFor(me.id, [store.reviewById(review.id)!], true)[0])
+    }
+    if (moderate[2] === '/hidden' && request.method === 'PUT') {
+      const body = await readJson<{ hidden?: unknown }>(request).catch(() => null)
+      if (typeof body?.hidden !== 'boolean') return send(response, 400, { error: 'Expected hidden' })
+      store.setReviewRemoved(review.id, body.hidden, me.id)
+      return send(response, 200, reviewsFor(me.id, [store.reviewById(review.id)!], true)[0])
+    }
+    return send(response, 405, { error: 'Not allowed' })
+  }
 
   // POST /me/plays {session, kind, key, title, subtitle, contextId, image, client, startedAt, seconds, source,
   // reasonStart, reasonEnd, shuffle, offline, bufferingMs}: a listening session, sent while it plays. Podcasts (which

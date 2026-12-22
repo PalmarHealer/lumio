@@ -2,7 +2,9 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LibraryImport } from './library-imports.ts'
 import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
 import type { Label, Localized, LocalizedMeta } from './languages.ts'
+import { relocateRedactions, type Media, type Redaction, type ReviewInput, type ReviewRow, type ReviewVisibility } from './reviews.ts'
 
 /**
  * What the Lumio server keeps (SQLite, one file): the people who used it (name and picture tag as Jellyfin reported
@@ -10,7 +12,8 @@ import type { Label, Localized, LocalizedMeta } from './languages.ts'
  * their Lumio settings that follow the account (the app decides which; the server keeps them as one JSON object),
  * the credits looked up for the library's tracks (see credits.ts), lyrics found outside Jellyfin, and films' and series' texts and pictures in both
  * languages (see languages.ts), shared by everyone; and for the mixer mode, each song's whole-track analysis (see
- * mix-analysis.ts) and each playlist's mixer settings and transitions.
+ * mix-analysis.ts) and each playlist's mixer settings and transitions; and people's reviews of films and series (see
+ * reviews.ts).
  */
 export interface Privacy {
   /** Others see the person's public playlists on their profile. */
@@ -26,6 +29,8 @@ export interface Privacy {
    * together with at least two other people's, never theirs alone.
    */
   shareTaste: boolean
+  /** Who sees the person's reviews (see reviews.ts). */
+  reviews: ReviewVisibility
 }
 
 /** A separation worker as kept (see stem-workers.ts). */
@@ -55,7 +60,7 @@ function stemWorkerRow(row: Record<string, unknown>): StemWorkerRow {
   }
 }
 
-export const DEFAULT_PRIVACY: Privacy = { showPlaylists: true, showFollowing: true, showFollowers: true, shareActivity: true, shareTaste: true }
+export const DEFAULT_PRIVACY: Privacy = { showPlaylists: true, showFollowing: true, showFollowers: true, shareActivity: true, shareTaste: true, reviews: 'public' }
 
 export interface Person {
   id: string
@@ -173,6 +178,29 @@ function playOf(row: Record<string, string | number | null>): Play {
   }
 }
 
+function reviewRow(row: Record<string, unknown>): ReviewRow {
+  const number = (value: unknown) => (value === null || value === undefined ? null : Number(value))
+  const text = (value: unknown) => (value === null || value === undefined ? null : String(value))
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    media: String(row.media),
+    title: String(row.title),
+    year: number(row.year),
+    poster: text(row.poster),
+    itemId: text(row.item_id),
+    rating: number(row.rating),
+    text: String(row.text),
+    spoiler: !!row.spoiler,
+    created: Number(row.created),
+    updated: Number(row.updated),
+    redactions: JSON.parse(String(row.redactions || '[]')) as Redaction[],
+    removedAt: number(row.removed_at),
+    removedBy: text(row.removed_by),
+    moderatedAt: number(row.moderated_at),
+  }
+}
+
 export class Store {
   private db: DatabaseSync
 
@@ -201,6 +229,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS stem_workers (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, secret_hash TEXT NOT NULL, created INTEGER NOT NULL, created_by TEXT NOT NULL, last_seen INTEGER, jobs_done INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS mix_training (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user_id TEXT NOT NULL, playlist_id TEXT NOT NULL, pair TEXT NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, media TEXT NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, item_id TEXT, rating INTEGER, text TEXT NOT NULL, spoiler INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, redactions TEXT NOT NULL DEFAULT '[]', removed_at INTEGER, removed_by TEXT, moderated_at INTEGER, moderated_by TEXT, UNIQUE (user_id, media));
+      CREATE INDEX IF NOT EXISTS reviews_media ON reviews (media);
+      CREATE INDEX IF NOT EXISTS reviews_updated ON reviews (updated);
       CREATE TABLE IF NOT EXISTS library_imports (user_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, ext_id TEXT NOT NULL, data TEXT NOT NULL, matched_id TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, source, kind, ext_id));
     `)
     // How a play went (music too): why it started and ended, where it came from, shuffle, from the device, buffering.
@@ -789,5 +820,94 @@ export class Store {
   localizedCounts(): Partial<Record<Label, number>> {
     const rows = this.db.prepare('SELECT label, count(*) AS n FROM localized GROUP BY label').all() as Array<{ label: Label; n: number }>
     return Object.fromEntries(rows.map((row) => [row.label, row.n]))
+  }
+
+  // ---- reviews (see reviews.ts) ----
+
+  /** The person's reviews, newest first (with those an administrator hid: the author still sees them). */
+  reviewsOf(userId: string, includeRemoved: boolean): ReviewRow[] {
+    const rows = this.db.prepare(`SELECT * FROM reviews WHERE user_id = ? ${includeRemoved ? '' : 'AND removed_at IS NULL'} ORDER BY updated DESC`).all(userId)
+    return rows.map((row) => reviewRow(row as Record<string, unknown>))
+  }
+
+  review(userId: string, media: Media): ReviewRow | null {
+    const row = this.db.prepare('SELECT * FROM reviews WHERE user_id = ? AND media = ?').get(userId, media)
+    return row ? reviewRow(row as Record<string, unknown>) : null
+  }
+
+  reviewById(id: string): ReviewRow | null {
+    const row = this.db.prepare('SELECT * FROM reviews WHERE id = ?').get(id)
+    return row ? reviewRow(row as Record<string, unknown>) : null
+  }
+
+  /** Everyone's reviews of a title (not those an administrator hid). */
+  reviewsOfMedia(media: Media): ReviewRow[] {
+    return this.db.prepare('SELECT * FROM reviews WHERE media = ? AND removed_at IS NULL ORDER BY updated DESC').all(media).map((row) => reviewRow(row as Record<string, unknown>))
+  }
+
+  /** The newest reviews by these people, before a time (for the feed). */
+  reviewsBy(userIds: string[], before: number, limit: number): ReviewRow[] {
+    if (!userIds.length) return []
+    const marks = userIds.map(() => '?').join(',')
+    return this.db
+      .prepare(`SELECT * FROM reviews WHERE user_id IN (${marks}) AND removed_at IS NULL AND updated < ? ORDER BY updated DESC LIMIT ?`)
+      .all(...userIds, before, limit)
+      .map((row) => reviewRow(row as Record<string, unknown>))
+  }
+
+  /** Writes the person's review of a title (new or changed); blacked-out words follow the changed text. */
+  putReview(userId: string, media: Media, input: ReviewInput): ReviewRow {
+    const now = Date.now()
+    const existing = this.review(userId, media)
+    const redactions = existing && existing.redactions.length ? relocateRedactions(input.text, existing.redactions) : []
+    this.db
+      .prepare(
+        `INSERT INTO reviews (id, user_id, media, title, year, poster, item_id, rating, text, spoiler, created, updated, redactions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, media) DO UPDATE SET title = excluded.title, year = excluded.year, poster = excluded.poster, item_id = excluded.item_id,
+         rating = excluded.rating, text = excluded.text, spoiler = excluded.spoiler, updated = excluded.updated, redactions = excluded.redactions`,
+      )
+      .run(existing?.id ?? randomUUID(), userId, media, input.title, input.year, input.poster, input.itemId, input.rating, input.text, input.spoiler ? 1 : 0, existing?.created ?? now, now, JSON.stringify(redactions))
+    return this.review(userId, media)!
+  }
+
+  /** Deletes some of the person's reviews; how many went. */
+  deleteReviews(userId: string, media: Media[]): number {
+    let count = 0
+    const statement = this.db.prepare('DELETE FROM reviews WHERE user_id = ? AND media = ?')
+    for (const entry of media) count += Number(statement.run(userId, entry).changes)
+    return count
+  }
+
+  deleteReviewById(id: string) {
+    return Number(this.db.prepare('DELETE FROM reviews WHERE id = ?').run(id).changes) > 0
+  }
+
+  /** An administrator blacked out parts of the text (see reviews.ts): only ever words the author wrote. */
+  setReviewRedactions(id: string, redactions: Redaction[], by: string) {
+    this.db.prepare('UPDATE reviews SET redactions = ?, moderated_at = ?, moderated_by = ? WHERE id = ?').run(JSON.stringify(redactions), Date.now(), by, id)
+  }
+
+  /** An administrator hid a review from everyone but its author, or shows it again. */
+  setReviewRemoved(id: string, removed: boolean, by: string) {
+    this.db.prepare('UPDATE reviews SET removed_at = ?, removed_by = ?, moderated_at = ?, moderated_by = ? WHERE id = ?').run(removed ? Date.now() : null, removed ? by : null, Date.now(), by, id)
+  }
+
+  /**
+   * Reviews for the administrators to look through, newest first: those others can see (not of people who keep theirs
+   * private). `filter`: all, moderated (blacked out or hidden), hidden.
+   */
+  reviewsForModeration(search: string, filter: 'all' | 'moderated' | 'hidden', offset: number, limit: number): { total: number; rows: ReviewRow[] } {
+    const where = [`COALESCE(json_extract(u.privacy, '$.reviews'), 'public') != 'private'`]
+    const params: Array<string | number> = []
+    if (search) {
+      where.push('(instr(lower(r.title), lower(?)) > 0 OR instr(lower(r.text), lower(?)) > 0 OR instr(lower(COALESCE(u.name, \'\')), lower(?)) > 0)')
+      params.push(search, search, search)
+    }
+    if (filter === 'moderated') where.push("(r.redactions != '[]' OR r.removed_at IS NOT NULL)")
+    if (filter === 'hidden') where.push('r.removed_at IS NOT NULL')
+    const clause = `FROM reviews r LEFT JOIN users u ON u.id = r.user_id WHERE ${where.join(' AND ')}`
+    const total = Number((this.db.prepare(`SELECT count(*) AS n ${clause}`).get(...params) as { n: number }).n)
+    const rows = this.db.prepare(`SELECT r.* ${clause} ORDER BY r.updated DESC LIMIT ? OFFSET ?`).all(...params, limit, offset)
+    return { total, rows: rows.map((row) => reviewRow(row as Record<string, unknown>)) }
   }
 }

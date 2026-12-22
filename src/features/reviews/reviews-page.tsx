@@ -66,7 +66,7 @@ export function ReviewsPage() {
             aria-pressed={tab === value}
             onClick={() => showTab(value)}
             className={cn(
-              'flex-1 rounded-md px-3 py-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+              'flex-1 whitespace-nowrap rounded-md px-3 py-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
               tab === value ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )}
           >

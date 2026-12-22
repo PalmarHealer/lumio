@@ -4,7 +4,7 @@ export const reviewMessages = defineMessages({
   de: {
     reviews: 'Bewertungen',
     myReviews: 'Meine Bewertungen',
-    feed: 'Von Leuten, denen du folgst',
+    feed: 'Folge ich',
     rate: 'Bewerten',
     yourReview: 'Deine Bewertung',
     editReview: 'Bearbeiten',
@@ -86,7 +86,7 @@ export const reviewMessages = defineMessages({
   en: {
     reviews: 'Reviews',
     myReviews: 'My reviews',
-    feed: 'From people you follow',
+    feed: 'Following',
     rate: 'Rate',
     yourReview: 'Your review',
     editReview: 'Edit',
@@ -166,6 +166,7 @@ export const moderationMessages = defineMessages({
     title: 'Bewertungen',
     description:
       'Bewertungen, die andere sehen können (nicht die von Leuten, die ihre privat halten). Du kannst nur wegnehmen, nie etwas hinzufügen: Teile des Textes schwärzen, eine Bewertung ausblenden oder löschen. Die Verfasser*innen sehen, was geschwärzt oder ausgeblendet wurde.',
+    list: 'Für andere sichtbar',
     search: 'Titel, Text oder Name',
     filterAll: 'Alle',
     filterModerated: 'Moderiert',
@@ -194,6 +195,7 @@ export const moderationMessages = defineMessages({
     title: 'Reviews',
     description:
       "Reviews others can see (not those of people who keep theirs private). You can only take away, never add: black out parts of the text, hide a review or delete it. Authors see what was blacked out or hidden.",
+    list: 'Visible to others',
     search: 'Title, text or name',
     filterAll: 'All',
     filterModerated: 'Moderated',

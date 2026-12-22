@@ -3,7 +3,7 @@ import { BaseItemKind, ItemFields } from '@jellyfin/sdk/lib/generated-client/mod
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuthedSession } from '@/features/auth/session'
-import { relayedImage, relayFetch, useLumioFetch, type SocialPerson } from '@/features/social/social'
+import { relayedImage, useLumioFetch, type LumioFetch, type SocialPerson } from '@/features/social/social'
 import { useLocale } from '@/lib/i18n'
 import { hasService, ownKey } from '@/lib/services'
 
@@ -248,9 +248,16 @@ function titleOf(kind: 'movie' | 'tv', result: TmdbResult): TmdbTitle {
 
 const tmdbLanguage = (locale: string) => (locale === 'de' ? 'de-DE' : 'en-US')
 
-async function tmdb<T>(path: string, params: Record<string, string>): Promise<T> {
+/**
+ * Asks TMDb through the Lumio server (its key, cached for everyone) with the request React has from the first render
+ * (the shared connection relayFetch uses comes a moment later, and a page opened directly asks before that); straight
+ * from TMDb with the app's own key when the server can't help.
+ */
+async function tmdb<T>(request: LumioFetch, path: string, params: Record<string, string>): Promise<T> {
   const key = ownKey('tmdb')
-  const response = await relayFetch('tmdb', path, new URLSearchParams({ ...params, ...(key ? { api_key: key } : {}) }), 'https://api.themoviedb.org/3/')
+  const query = new URLSearchParams({ ...params, ...(key ? { api_key: key } : {}) })
+  let response = await request(`/relay/tmdb/${path}?${query}`).catch(() => null)
+  if (!response || (!response.ok && response.status !== 404 && key)) response = await fetch(`https://api.themoviedb.org/3/${path}?${query}`)
   if (!response.ok) throw new Error(`TMDb ${response.status}`)
   return (await response.json()) as T
 }
@@ -263,6 +270,7 @@ export const canSearchTmdb = () => hasService('tmdb')
  */
 export function useTmdbSearch(term: string) {
   const locale = useLocale()
+  const request = useLumioFetch()
   const query = term.trim()
   return useQuery({
     queryKey: ['tmdb-search', locale, query],
@@ -272,30 +280,31 @@ export function useTmdbSearch(term: string) {
     queryFn: async (): Promise<TmdbTitle[]> => {
       const language = tmdbLanguage(locale)
       const address = query.match(/themoviedb\.org\/(movie|tv)\/(\d+)/)
-      if (address) return [await tmdbTitle(address[1] as 'movie' | 'tv', address[2]!, language)]
+      if (address) return [await tmdbTitle(request, address[1] as 'movie' | 'tv', address[2]!, language)]
       const imdb = query.match(/\btt\d{5,10}\b/)
       if (imdb) {
-        const found = await tmdb<{ movie_results?: TmdbResult[]; tv_results?: TmdbResult[] }>(`find/${imdb[0]}`, { external_source: 'imdb_id', language })
+        const found = await tmdb<{ movie_results?: TmdbResult[]; tv_results?: TmdbResult[] }>(request, `find/${imdb[0]}`, { external_source: 'imdb_id', language })
         return [...(found.movie_results ?? []).map((result) => titleOf('movie', result)), ...(found.tv_results ?? []).map((result) => titleOf('tv', result))]
       }
-      const found = await tmdb<{ results?: TmdbResult[] }>('search/multi', { query, language, include_adult: 'false' })
+      const found = await tmdb<{ results?: TmdbResult[] }>(request, 'search/multi', { query, language, include_adult: 'false' })
       return (found.results ?? []).filter((result) => result.media_type === 'movie' || result.media_type === 'tv').map((result) => titleOf(result.media_type as 'movie' | 'tv', result))
     },
   })
 }
 
-async function tmdbTitle(kind: 'movie' | 'tv', id: string, language: string) {
-  return titleOf(kind, await tmdb<TmdbResult>(`${kind}/${id}`, { language }))
+async function tmdbTitle(request: LumioFetch, kind: 'movie' | 'tv', id: string, language: string) {
+  return titleOf(kind, await tmdb<TmdbResult>(request, `${kind}/${id}`, { language }))
 }
 
 export function useTmdbTitle(kind: 'movie' | 'tv' | undefined, id: string | undefined) {
   const locale = useLocale()
+  const request = useLumioFetch()
   return useQuery({
     queryKey: ['tmdb-title', locale, kind, id],
     enabled: canSearchTmdb() && !!kind && !!id && /^\d+$/.test(id),
     staleTime: 24 * 60 * 60_000,
     retry: false,
-    queryFn: () => tmdbTitle(kind!, id!, tmdbLanguage(locale)),
+    queryFn: () => tmdbTitle(request, kind!, id!, tmdbLanguage(locale)),
   })
 }
 

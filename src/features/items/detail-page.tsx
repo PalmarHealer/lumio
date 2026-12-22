@@ -29,6 +29,8 @@ import { usePlayTarget } from './play-target'
 import { TrackPicker, type TrackChoice } from './track-picker'
 import { useEpisodes, useItem, useItemContents, useOtherVersions, useSeasons, useSeriesGuestStars, useSeriesPlayTarget, useSetFavorite, useSetPlayed, useSimilarItems } from './queries'
 import { useUserViews } from '@/features/home/queries'
+import { ItemReviews } from '@/features/reviews/item-reviews'
+import { targetOf } from '@/features/reviews/reviews'
 import { MediaAdminMenu } from '@/features/admin/media-admin'
 import { EpisodeDownloadButton, MovieDownloadButton, SeasonDownloadButton, useVideoDownloadMessages, useVideoUnavailable } from '@/features/player/video-download-ui'
 
@@ -135,11 +137,18 @@ export function DetailPage() {
         {isSeries && <GuestStarsRow seriesId={item.Id!} />}
         {(item.Type === 'Playlist' || item.Type === 'BoxSet') && <ContentsSection item={item} />}
         {isSeries && <SeasonsSection key={`${item.Id}:${search.get('episode') ?? ''}`} series={item} seriesId={item.Id!} highlightId={search.get('episode') ?? undefined} />}
+        <ReviewsSection item={item} />
         <SimilarRow item={item} exclude={series?.films} />
         <PluginSlot name="item:bottom" context={{ item }} className="px-4 sm:px-8" />
       </div>
     </div>
   )
+}
+
+/** Reviews of the film or series: the user's own and those of people they follow. */
+function ReviewsSection({ item }: { item: BaseItemDto }) {
+  const target = targetOf(item)
+  return target ? <ItemReviews target={target} /> : null
 }
 
 /** The title as the item's logo artwork where there is one (most films and series), else as text. */

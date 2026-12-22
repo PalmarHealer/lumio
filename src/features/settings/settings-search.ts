@@ -51,6 +51,7 @@ function useEntries(): Entry[] {
     ['privacy', 'privacy-following', privacy.showFollowing, privacy.showFollowingHint],
     ['privacy', 'privacy-followers', privacy.showFollowers, privacy.showFollowersHint],
     ['privacy', 'privacy-activity', privacy.shareActivity, privacy.shareActivityHint],
+    ['privacy', 'privacy-reviews', privacy.reviewsVisibility, privacy.reviewsVisibilityHint],
     ['playback', 'audio-language', play.audioLanguageLabel, play.audioLanguageHint],
     ['playback', 'play-default-audio', play.defaultAudioLabel, play.defaultAudioHint],
     ['playback', 'remember-audio', play.rememberAudioLabel, play.rememberAudioHint],

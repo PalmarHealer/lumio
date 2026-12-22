@@ -19,6 +19,8 @@ export interface SocialPrivacy {
   shareActivity: boolean
   /** Their listening helps suggest music to others (with at least two other people's, never alone). */
   shareTaste?: boolean
+  /** Who sees their reviews (see features/reviews). */
+  reviews?: 'public' | 'friends' | 'private'
 }
 
 export interface SocialActivity {

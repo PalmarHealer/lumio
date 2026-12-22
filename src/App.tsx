@@ -51,6 +51,9 @@ import { PluginRoutePage } from '@/features/admin/plugin-route-page'
 import { PluginsPage } from '@/features/admin/plugins-page'
 import { RemoteProvider } from '@/features/remote/remote-provider'
 import { SearchPage } from '@/features/search/search-page'
+import { ReviewModerationPage } from '@/features/reviews/moderation-page'
+import { ReviewsPage, UserReviewsPage } from '@/features/reviews/reviews-page'
+import { TitlePage } from '@/features/reviews/title-page'
 import { ControlsPage } from '@/features/settings/controls-page'
 import { HomeSettingsPage } from '@/features/settings/home-settings-page'
 import { InterfacePage } from '@/features/settings/interface-page'
@@ -125,6 +128,7 @@ function settingsRoutes() {
       <Route path="plugin/:id" element={<PluginSettingsPage />} />
       <Route path="stats" element={<StatsPage />} />
       <Route path="stem-workers" element={<StemWorkersPage />} />
+      <Route path="reviews" element={<ReviewModerationPage />} />
     </Route>
   )
 }
@@ -150,6 +154,10 @@ const router = createBrowserRouter(
         <Route path="history" element={<HistoryPage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="person/:id" element={<PersonPage />} />
+        <Route path="reviews" element={<ReviewsPage />} />
+        <Route path="reviews/user/:id" element={<UserReviewsPage />} />
+        {/* Films and series outside the library (TMDb), to review them. */}
+        <Route path="title/:kind/:id" element={<TitlePage />} />
         {settingsRoutes()}
         <Route path="plugin/*" element={<PluginRoutePage />} />
         <Route path="*" element={<NotFound />} />

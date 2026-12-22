@@ -29,6 +29,7 @@ const messages = defineMessages({
     publicPlaylists: (n: number) => (n === 1 ? '1 öffentliche Playlist' : `${n} öffentliche Playlists`),
     followingCount: (n: number) => `${n} gefolgt`,
     followerCount: (n: number) => (n === 1 ? '1 Follower*in' : `${n} Follower*innen`),
+    reviews: 'Bewertungen',
     followersRow: 'Follower*innen',
     showAll: 'Alle anzeigen',
     all: 'Alle',
@@ -74,6 +75,7 @@ const messages = defineMessages({
     publicPlaylists: (n: number) => (n === 1 ? '1 public playlist' : `${n} public playlists`),
     followingCount: (n: number) => `${n} following`,
     followerCount: (n: number) => (n === 1 ? '1 follower' : `${n} followers`),
+    reviews: 'Reviews',
     followersRow: 'Followers',
     showAll: 'Show all',
     all: 'All',
@@ -231,6 +233,10 @@ export function ProfilePage() {
                     <span key="following">{t.followingCount(social?.followingCount ?? 0)}</span>
                   )
                 ) : null,
+                // Films and series they reviewed (Watch's; the page says so when they don't share them).
+                <Link key="reviews" to={own ? '/reviews' : `/reviews/user/${userId}`} className="hover:underline">
+                  {t.reviews}
+                </Link>,
               ]
                 .filter(Boolean)
                 .flatMap((node, index) => (index ? [<span key={`dot-${index}`}> • </span>, node] : [node]))}

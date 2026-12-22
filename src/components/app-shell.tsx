@@ -13,6 +13,7 @@ import {
   IconExternalLink,
   IconConfetti,
   IconHistory,
+  IconMessageStar,
   IconHome,
   IconHomeFilled,
   IconLayoutGrid,
@@ -460,6 +461,10 @@ export function HeaderActions({ search = true }: { search?: boolean }) {
             )}
             <DropdownMenuItem render={<Link to={inMode(mode, '/history')} />}>
               <IconHistory /> {t.history}
+            </DropdownMenuItem>
+            {/* Films and series, so Watch's. */}
+            <DropdownMenuItem render={<Link to="/reviews" />}>
+              <IconMessageStar /> {t.reviews}
             </DropdownMenuItem>
             {/* The year in music (Listen's), from either app. */}
             <DropdownMenuItem render={<Link to="/listen/wrapped" />}>

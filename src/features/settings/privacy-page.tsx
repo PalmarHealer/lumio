@@ -1,7 +1,7 @@
 import { useSetPrivacy, useSocialMe, type SocialPrivacy } from '@/features/social/social'
 import { useMessages } from '@/lib/i18n'
 import { privacyMessages } from './messages'
-import { Section, SettingsPage, SettingsPending, SwitchField } from './fields'
+import { Section, SelectField, SettingsPage, SettingsPending, SwitchField } from './fields'
 
 /** The user's privacy choices, kept on the Lumio server (which also enforces them). */
 export function PrivacyPage() {
@@ -16,7 +16,7 @@ export function PrivacyPage() {
     )
   }
   const privacy = me.data.privacy as SocialPrivacy
-  const toggle = (key: keyof SocialPrivacy) => (checked: boolean) => save.mutate({ [key]: checked })
+  const toggle = (key: Exclude<keyof SocialPrivacy, 'reviews'>) => (checked: boolean) => save.mutate({ [key]: checked })
   return (
     <SettingsPage title={t.title} description={t.description}>
       <Section title={t.profile} scope="account">
@@ -27,6 +27,20 @@ export function PrivacyPage() {
       <Section title={t.activity} scope="account">
         <SwitchField id="privacy-activity" label={t.shareActivity} hint={t.shareActivityHint} checked={privacy.shareActivity} onChange={toggle('shareActivity')} />
         <SwitchField id="privacy-taste" label={t.shareTaste} hint={t.shareTasteHint} checked={privacy.shareTaste !== false} onChange={toggle('shareTaste')} />
+      </Section>
+      <Section title={t.reviews} scope="account">
+        <SelectField
+          id="privacy-reviews"
+          label={t.reviewsVisibility}
+          hint={t.reviewsVisibilityHint}
+          value={privacy.reviews ?? 'public'}
+          options={[
+            { value: 'public', label: t.reviewsPublic },
+            { value: 'friends', label: t.reviewsFriends },
+            { value: 'private', label: t.reviewsPrivate },
+          ]}
+          onChange={(reviews) => save.mutate({ reviews })}
+        />
       </Section>
     </SettingsPage>
   )

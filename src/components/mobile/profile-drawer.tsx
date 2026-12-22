@@ -6,6 +6,7 @@ import {
   IconExternalLink,
   IconConfetti,
   IconHistory,
+  IconMessageStar,
   IconLogout,
   IconMoon,
   IconServer,
@@ -88,6 +89,7 @@ export function ProfileDrawer() {
             )}
             <Section>
               <Row icon={IconHistory} label={t.history} to={inMode(mode, '/history')} />
+              <Row icon={IconMessageStar} label={t.reviews} to="/reviews" />
               <Row icon={IconConfetti} label={t.wrapped} to="/listen/wrapped" />
               <Row icon={IconSettings} label={t.settings} to={inMode(mode, '/settings')} />
               <ThemeRow />

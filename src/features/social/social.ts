@@ -21,6 +21,8 @@ export interface SocialPrivacy {
   shareTaste?: boolean
   /** Who sees their reviews (see features/reviews). */
   reviews?: 'public' | 'friends' | 'private'
+  /** Who may recommend films and series to them. */
+  recommendFrom?: 'everyone' | 'following' | 'friends' | 'nobody'
 }
 
 export interface SocialActivity {

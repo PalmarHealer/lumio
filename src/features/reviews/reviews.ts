@@ -26,7 +26,7 @@ export interface Review {
   poster: string | null
   /** The library item, when the title is in Jellyfin. */
   itemId: string | null
-  /** 1–10 (half stars), or none. */
+  /** 1–10, or none. */
   rating: number | null
   /** For others, blacked-out words come as blocks (the server never sends them). */
   text: string

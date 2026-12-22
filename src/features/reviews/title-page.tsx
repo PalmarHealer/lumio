@@ -9,6 +9,7 @@ import { useMessages } from '@/lib/i18n'
 import { itemHref } from '@/lib/item-links'
 import { tmdbUrl } from '@/lib/tmdb'
 import { ItemReviews } from './item-reviews'
+import { RecommendButton, RecommendedBy } from './recommend-ui'
 import { reviewMessages } from './messages'
 import { canSearchTmdb, tmdbTarget, useLibraryMatch, useTmdbTitle } from './reviews'
 
@@ -58,10 +59,14 @@ export function TitlePage() {
               </Badge>
             ))}
           </div>
+          <RecommendedBy media={tmdbTarget(data).media} />
           {data.overview && <p className="max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{data.overview}</p>}
-          <Button variant="outline" nativeButton={false} render={<a href={tmdbUrl(kind, id)} target="_blank" rel="noreferrer" />}>
-            {t.onTmdb} <IconExternalLink />
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <RecommendButton target={tmdbTarget(data)} />
+            <Button size="lg" variant="outline" nativeButton={false} render={<a href={tmdbUrl(kind, id)} target="_blank" rel="noreferrer" />}>
+              {t.onTmdb} <IconExternalLink />
+            </Button>
+          </div>
         </div>
       </div>
       <ItemReviews target={tmdbTarget(data)} className="mt-10" />

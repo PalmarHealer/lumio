@@ -44,7 +44,7 @@ export interface ReviewRow {
   poster: string | null
   /** The library item, when the title is in Jellyfin. */
   itemId: string | null
-  /** 1–10 (half stars), or none. */
+  /** 1–10, or none. */
   rating: number | null
   text: string
   spoiler: boolean

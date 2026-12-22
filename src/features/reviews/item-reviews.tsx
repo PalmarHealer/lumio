@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { reviewMessages } from './messages'
-import { ReviewCard, ReviewDialog, Stars } from './review-ui'
+import { ReviewCard, ReviewDialog, Score } from './review-ui'
 import { useMediaReviews, type ReviewTarget } from './reviews'
 
 /**
@@ -32,8 +32,8 @@ export function ItemReviews({ target, className }: { target: ReviewTarget; class
         </h2>
         {average !== null && (
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Stars value={Math.round(average)} />
-            {t.average((average / 2).toLocaleString(undefined, { maximumFractionDigits: 1 }), rated.length)}
+            <Score value={Math.round(average * 10) / 10} />
+            {t.average(rated.length)}
           </span>
         )}
         {reviews.data && !own && (

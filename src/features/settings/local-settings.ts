@@ -95,6 +95,10 @@ export interface LocalSettings {
   /** Show the short notices in a corner ("Saved", "Added to queue"); off hides them all. */
   toasts: boolean
   homeLayout: HomeLayout
+  /** A home row of what others recommended to the user (titles in the library). */
+  homeRecommendations: boolean
+  /** Recommended titles not seen yet also come up in the showcase at the top of the home screen. */
+  heroRecommendations: boolean
   syncPlay: SyncPlaySettings
   /** Which of the two apps this device shows; with one only, the switcher disappears. */
   apps: 'both' | 'watch' | 'listen'
@@ -176,6 +180,8 @@ export const ACCOUNT_SETTINGS = [
   'toasts',
   'smoothScrolling',
   'homeLayout',
+  'homeRecommendations',
+  'heroRecommendations',
   'syncPlay',
   'musicAutoplay',
   'musicNormalization',
@@ -231,6 +237,8 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   pageAnimations: true,
   toasts: true,
   homeLayout: 'personal',
+  homeRecommendations: true,
+  heroRecommendations: true,
   syncPlay: DEFAULT_SYNCPLAY,
   apps: 'both',
   musicQuality: null,

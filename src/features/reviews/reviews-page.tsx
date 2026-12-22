@@ -20,7 +20,9 @@ import { portraitImageUrl } from '@/lib/images'
 import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { reviewMessages } from './messages'
-import { ModerationNotice, ReviewCard, ReviewDialog, ReviewText, Stars } from './review-ui'
+import { RecommendationsList } from './recommend-ui'
+import { recommendationMessages } from './messages'
+import { ModerationNotice, ReviewCard, ReviewDialog, ReviewText, Score } from './review-ui'
 import {
   canSearchTmdb,
   reviewHref,
@@ -43,12 +45,14 @@ type Sort = 'newest' | 'rating' | 'title'
 /** All of the user's reviews (to look through, add, change and delete), and those of the people they follow. */
 export function ReviewsPage() {
   const t = useMessages(reviewMessages)
+  const r = useMessages(recommendationMessages)
   const [search, setSearch] = useSearchParams()
-  const tab = search.get('tab') === 'feed' ? 'feed' : 'mine'
-  const showTab = (next: 'mine' | 'feed') =>
+  const requested = search.get('tab')
+  const tab = requested === 'feed' || requested === 'recommendations' ? requested : 'mine'
+  const showTab = (next: 'mine' | 'feed' | 'recommendations') =>
     setSearch((current) => {
       const params = new URLSearchParams(current)
-      if (next === 'feed') params.set('tab', 'feed')
+      if (next !== 'mine') params.set('tab', next)
       else params.delete('tab')
       return params
     }, { replace: true })
@@ -59,7 +63,7 @@ export function ReviewsPage() {
         <VisibilityPicker />
       </div>
       <div className="flex gap-1 rounded-lg bg-muted/60 p-0.5 text-sm sm:w-fit">
-        {(['mine', 'feed'] as const).map((value) => (
+        {(['mine', 'feed', 'recommendations'] as const).map((value) => (
           <button
             key={value}
             type="button"
@@ -70,11 +74,11 @@ export function ReviewsPage() {
               tab === value ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            {value === 'mine' ? t.myReviews : t.feed}
+            {value === 'mine' ? t.myReviews : value === 'feed' ? t.feed : r.tab}
           </button>
         ))}
       </div>
-      {tab === 'mine' ? <MyReviews /> : <Feed />}
+      {tab === 'mine' ? <MyReviews /> : tab === 'feed' ? <Feed /> : <RecommendationsList />}
     </div>
   )
 }
@@ -296,7 +300,7 @@ function ReviewRow({ review, selected, onSelect, onEdit }: { review: Review; sel
           {!review.removed && review.moderated && <Badge variant="destructive">{t.moderatedBadge}</Badge>}
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {review.rating !== null && <Stars value={review.rating} />}
+          {review.rating !== null && <Score value={review.rating} />}
           <span>{when}</span>
         </div>
         <ReviewText review={review} full className="line-clamp-3 text-muted-foreground" />

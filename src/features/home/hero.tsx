@@ -18,6 +18,8 @@ interface HeroProps {
   /** The titles to feature (the first few are shown in turn). */
   items: BaseItemDto[]
   loading?: boolean
+  /** A line above a slide's title, by item id (e.g. who recommended it). */
+  badges?: Map<string, string>
 }
 
 const MAX_SLIDES = 5
@@ -35,7 +37,7 @@ function slideImages(api: Parameters<typeof backdropImageUrl>[0], item: BaseItem
  * Full-bleed showcase of what the user is watching, cycling through a few titles: backdrop, logo (or title), details
  * and play. Pills at the bottom show which one is up and how long until the next; hovering pauses the rotation.
  */
-export function Hero({ items, loading }: HeroProps) {
+export function Hero({ items, loading, badges }: HeroProps) {
   const { api } = useAuthedSession()
   const t = useMessages(homeMessages)
   const slides = items.slice(0, MAX_SLIDES)
@@ -106,7 +108,7 @@ export function Hero({ items, loading }: HeroProps) {
     >
       {/* Only the current slide, the next one (loading in the background) and the one fading out are mounted. */}
       {slides.map((item, slide) =>
-        slide === index || slide === nextIndex || slide === previous ? <Slide key={item.Id} item={item} visible={slide === index} /> : null,
+        slide === index || slide === nextIndex || slide === previous ? <Slide key={item.Id} item={item} visible={slide === index} badge={badges?.get(item.Id!)} /> : null,
       )}
 
       {slides.length > 1 && (
@@ -143,7 +145,7 @@ export function Hero({ items, loading }: HeroProps) {
   )
 }
 
-function Slide({ item: jellyfinItem, visible }: { item: BaseItemDto; visible: boolean }) {
+function Slide({ item: jellyfinItem, visible, badge }: { item: BaseItemDto; visible: boolean; badge?: string }) {
   const { api } = useAuthedSession()
   // In the interface's language.
   const item = useLocalizedItem(jellyfinItem)
@@ -182,6 +184,7 @@ function Slide({ item: jellyfinItem, visible }: { item: BaseItemDto; visible: bo
           visible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0',
         )}
       >
+        {badge && <p className="w-fit rounded-full bg-background/60 px-3 py-1 text-xs font-medium backdrop-blur">{badge}</p>}
         <h1 className="max-w-3xl text-4xl font-bold tracking-tight text-balance drop-shadow sm:text-6xl">
           {logo && !logoFailed ? (
             <img

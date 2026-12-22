@@ -56,6 +56,7 @@ export function SocialHost() {
       void queryClient.invalidateQueries({ queryKey: ['social', 'user', base, update.user.id] })
     })
     events.addEventListener('follow', () => void queryClient.invalidateQueries({ queryKey: ['social', 'me'] }))
+    events.addEventListener('recommendation', () => void queryClient.invalidateQueries({ queryKey: ['recommendations'] }))
     events.addEventListener('settings', (event) => onAccountSettingsEvent(session.userId, (event as MessageEvent<string>).data))
     return () => events.close()
   }, [base, session.accessToken, session.userId, queryClient])

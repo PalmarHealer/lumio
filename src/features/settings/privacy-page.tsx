@@ -16,7 +16,7 @@ export function PrivacyPage() {
     )
   }
   const privacy = me.data.privacy as SocialPrivacy
-  const toggle = (key: Exclude<keyof SocialPrivacy, 'reviews'>) => (checked: boolean) => save.mutate({ [key]: checked })
+  const toggle = (key: Exclude<keyof SocialPrivacy, 'reviews' | 'recommendFrom'>) => (checked: boolean) => save.mutate({ [key]: checked })
   return (
     <SettingsPage title={t.title} description={t.description}>
       <Section title={t.profile} scope="account">
@@ -40,6 +40,19 @@ export function PrivacyPage() {
             { value: 'private', label: t.reviewsPrivate },
           ]}
           onChange={(reviews) => save.mutate({ reviews })}
+        />
+        <SelectField
+          id="privacy-recommend"
+          label={t.recommendFrom}
+          hint={t.recommendFromHint}
+          value={privacy.recommendFrom ?? 'following'}
+          options={[
+            { value: 'everyone', label: t.recommendEveryone },
+            { value: 'following', label: t.recommendFollowing },
+            { value: 'friends', label: t.recommendFriends },
+            { value: 'nobody', label: t.recommendNobody },
+          ]}
+          onChange={(recommendFrom) => save.mutate({ recommendFrom })}
         />
       </Section>
     </SettingsPage>

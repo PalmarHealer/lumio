@@ -1,4 +1,4 @@
-import { IconEyeOff, IconPencil, IconStar, IconStarFilled, IconStarHalfFilled, IconTrash, IconX } from '@tabler/icons-react'
+import { IconEyeOff, IconPencil, IconTrash, IconX } from '@tabler/icons-react'
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Link } from '@/components/link'
@@ -13,73 +13,75 @@ import { cn } from '@/lib/utils'
 import { reviewMessages } from './messages'
 import { REVIEW_TEXT_LIMIT, reviewHref, reviewPoster, useDeleteReviews, useSaveReview, type Review, type ReviewTarget } from './reviews'
 
-// ---- stars ----
+// ---- score ----
 
-/** A rating of 1–10 as five stars with halves. */
-export function Stars({ value, className }: { value: number; className?: string }) {
+/** How a score looks: from red (bad) over amber to green (great). */
+const scoreColor = (value: number) =>
+  value >= 8 ? 'bg-emerald-500/15 text-emerald-500' : value >= 6 ? 'bg-lime-500/15 text-lime-500' : value >= 4 ? 'bg-amber-500/15 text-amber-500' : 'bg-red-500/15 text-red-500'
+
+/** The picked number in the input: the same colours, solid. */
+const scoreFill = (value: number) => (value >= 8 ? 'bg-emerald-500 text-white' : value >= 6 ? 'bg-lime-500 text-black' : value >= 4 ? 'bg-amber-500 text-black' : 'bg-red-500 text-white')
+
+/** A rating of 1–10, as "8/10" (an average may have a decimal). */
+export function Score({ value, className }: { value: number; className?: string }) {
   const t = useMessages(reviewMessages)
+  const text = value.toLocaleString(undefined, { maximumFractionDigits: 1 })
   return (
-    <span role="img" aria-label={t.stars(value)} title={t.stars(value)} className={cn('inline-flex items-center gap-0.5 text-amber-400', className)}>
-      {[1, 2, 3, 4, 5].map((star) => {
-        const Icon = value >= star * 2 ? IconStarFilled : value === star * 2 - 1 ? IconStarHalfFilled : IconStar
-        return <Icon key={star} className={cn('size-4', value < star * 2 - 1 && 'text-muted-foreground/50')} />
-      })}
+    <span role="img" aria-label={t.score(text)} title={t.score(text)} className={cn('inline-flex h-5 items-center rounded-md px-1.5 text-xs font-semibold tabular-nums', scoreColor(value), className)}>
+      {text}
+      <span className="font-normal opacity-70">/10</span>
     </span>
   )
 }
 
-/** Picking a rating: five stars, the left half of a star gives a half; arrow keys step by halves. */
-export function StarInput({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
+/** Picking a rating: the numbers 1 to 10 side by side (arrow keys move, Delete clears). */
+export function ScoreInput({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
   const t = useMessages(reviewMessages)
-  const [hover, setHover] = useState<number | null>(null)
-  const shown = hover ?? value ?? 0
   const onKeyDown = (event: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
     if (step) {
       event.preventDefault()
-      onChange(Math.min(10, Math.max(1, (value ?? 0) + step)))
-    } else if (event.key === 'Home') onChange(1)
-    else if (event.key === 'End') onChange(10)
-    else if (event.key === 'Delete' || event.key === 'Backspace') onChange(null)
+      const next = Math.min(10, Math.max(1, (value ?? 0) + step))
+      onChange(next)
+      ;(event.currentTarget.querySelector(`[data-score="${next}"]`) as HTMLElement | null)?.focus()
+    } else if (event.key === 'Delete' || event.key === 'Backspace') onChange(null)
   }
   return (
-    <div className="flex items-center gap-3">
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label={t.rating}
-        aria-valuemin={1}
-        aria-valuemax={10}
-        aria-valuenow={value ?? undefined}
-        aria-valuetext={value ? t.stars(value) : t.noRating}
-        onKeyDown={onKeyDown}
-        onMouseLeave={() => setHover(null)}
-        className="flex rounded-md text-amber-400 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {[1, 2, 3, 4, 5].map((star) => {
-          const Icon = shown >= star * 2 ? IconStarFilled : shown === star * 2 - 1 ? IconStarHalfFilled : IconStar
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-medium">{t.rating}</span>
+        <span className="flex items-center gap-1 text-muted-foreground">
+          {value ? <Score value={value} /> : t.noRating}
+          {value !== null && (
+            <Button variant="ghost" size="icon-xs" aria-label={t.clearRating} title={t.clearRating} onClick={() => onChange(null)}>
+              <IconX />
+            </Button>
+          )}
+        </span>
+      </div>
+      <div role="radiogroup" aria-label={t.rating} onKeyDown={onKeyDown} className="grid grid-cols-10 gap-1">
+        {Array.from({ length: 10 }, (_, index) => index + 1).map((score) => {
+          const picked = value === score
           return (
-            <span key={star} className="relative size-8 cursor-pointer">
-              <Icon className={cn('size-8', shown < star * 2 - 1 && 'text-muted-foreground/50')} />
-              {/* Two halves per star. */}
-              {[star * 2 - 1, star * 2].map((half, index) => (
-                <span
-                  key={half}
-                  className={cn('absolute inset-y-0 w-1/2', index ? 'right-0' : 'left-0')}
-                  onMouseEnter={() => setHover(half)}
-                  onClick={() => onChange(half)}
-                />
-              ))}
-            </span>
+            <button
+              key={score}
+              type="button"
+              role="radio"
+              data-score={score}
+              aria-checked={picked}
+              aria-label={t.score(String(score))}
+              tabIndex={picked || (value === null && score === 1) ? 0 : -1}
+              onClick={() => onChange(picked ? null : score)}
+              className={cn(
+                'h-9 rounded-md border text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50',
+                picked ? cn('border-transparent', scoreFill(score)) : value !== null && score < value ? 'border-transparent bg-muted text-foreground' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {score}
+            </button>
           )
         })}
       </div>
-      <span className="text-sm tabular-nums text-muted-foreground">{value ? `${(value / 2).toLocaleString()} / 5` : t.noRating}</span>
-      {value !== null && (
-        <Button variant="ghost" size="icon-sm" aria-label={t.clearRating} title={t.clearRating} onClick={() => onChange(null)}>
-          <IconX />
-        </Button>
-      )}
     </div>
   )
 }
@@ -149,7 +151,7 @@ export function ModerationNotice({ review }: { review: Review }) {
 
 // ---- one review ----
 
-/** One review: who, when, stars, text. `own` adds the author's view (moderation notes, edit). */
+/** One review: who, when, score, text. `own` adds the author's view (moderation notes, edit). */
 export function ReviewCard({ review, own, showTitle, onEdit, className }: { review: Review; own?: boolean; showTitle?: boolean; onEdit?: () => void; className?: string }) {
   const t = useMessages(reviewMessages)
   const { api } = useAuthedSession()
@@ -178,7 +180,7 @@ export function ReviewCard({ review, own, showTitle, onEdit, className }: { revi
               {review.user.name}
             </Link>
           )}
-          {review.rating !== null && <Stars value={review.rating} />}
+          {review.rating !== null && <Score value={review.rating} />}
           <span className="text-xs text-muted-foreground">
             {when}
             {review.updated - review.created > 60_000 && ` · ${t.edited}`}
@@ -255,7 +257,7 @@ function ReviewForm({ target, review, onDone }: { target: ReviewTarget; review: 
         submit()
       }}
     >
-      <StarInput value={rating} onChange={setRating} />
+      <ScoreInput value={rating} onChange={setRating} />
       <div className="space-y-1">
         <label htmlFor="review-text" className="text-sm font-medium">
           {t.text}

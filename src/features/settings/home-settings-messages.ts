@@ -9,6 +9,11 @@ export const homeSettingsMessages = defineMessages({
     layoutHint: '„Persönlich“ baut die Zeilen aus deinem Verlauf: Weiter, Ähnliches, deine Genres und etwas Neues. „Jellyfin“ zeigt die neuesten Einträge jeder Bibliothek.',
     layoutPersonal: 'Persönlich',
     layoutJellyfin: 'Jellyfin',
+    recommendations: 'Empfehlungen',
+    recommendationsRow: 'Reihe „Für dich empfohlen“',
+    recommendationsRowHint: 'Filme und Serien aus der Bibliothek, die dir jemand empfohlen hat. Wer dir etwas empfehlen darf, stellst du unter Privatsphäre ein.',
+    recommendationsHero: 'Empfehlungen oben in der Media Bar',
+    recommendationsHeroHint: 'Empfohlene Titel, die du noch nicht gesehen hast, kommen auch in die große Vorschau oben, mit dem Namen der Person, die sie empfohlen hat.',
     libraries: 'Bibliotheken',
     librariesHint:
       'Die Navigation fasst Bibliotheken nach Medientyp zusammen (Filme, Serien, Anime …). Die Reihenfolge hier gilt innerhalb eines Typs: für die Reiter auf der Typseite, für die Startseite, und bei Titeln, die in mehreren Bibliotheken liegen, zeigt Lumio den aus der oberen. Ausgeblendete Bibliotheken fehlen überall. Gilt für dein Konto, auch in anderen Jellyfin-Apps.',
@@ -26,6 +31,11 @@ export const homeSettingsMessages = defineMessages({
     layoutHint: '"Personal" builds the rows from your history: continue, similar titles, your genres and something new. "Jellyfin" shows the latest additions of each library.',
     layoutPersonal: 'Personal',
     layoutJellyfin: 'Jellyfin',
+    recommendations: 'Recommendations',
+    recommendationsRow: 'Row “Recommended for you”',
+    recommendationsRowHint: 'Films and series in the library that someone recommended to you. Who may recommend things to you is set under Privacy.',
+    recommendationsHero: 'Recommendations in the media bar at the top',
+    recommendationsHeroHint: "Recommended titles you haven't seen yet also come up in the big showcase at the top, with the name of whoever recommended them.",
     libraries: 'Libraries',
     librariesHint:
       'The navigation groups libraries by media type (movies, shows, anime …). The order here applies within a type: to the tabs on the type page, to the home screen, and for titles that exist in several libraries Lumio shows the one from the library listed first. Hidden libraries are left out everywhere. Applies to your account, in other Jellyfin apps too.',

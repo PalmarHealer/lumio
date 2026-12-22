@@ -9,6 +9,8 @@ import { useAuthedSession } from '@/features/auth/session'
 import { useFavorites } from '@/features/items/queries'
 import { CATEGORY_MODE, categoryOf, orderViews } from '@/features/library/categories'
 import { useLocalSettings } from '@/features/settings/local-settings'
+import { recommendationMessages } from '@/features/reviews/messages'
+import { useRecommendedItems } from '@/features/reviews/recommendations'
 import { useUserConfiguration } from '@/features/settings/use-user-configuration'
 import { markAppReady } from '@/lib/boot'
 import { useMessages } from '@/lib/i18n'
@@ -110,16 +112,42 @@ function JellyfinHome() {
   return <HomeLayout rows={rows} featured={featured} featuredLoading={featured.length === 0 && (resume.isLoading || nextUp.isLoading)} />
 }
 
-function HomeLayout({ rows, featured, featuredLoading }: { rows: HomeRow[]; featured: BaseItemDto[]; featuredLoading: boolean }) {
+/** Where recommended titles go in the showcase: second and fourth (what the user is watching stays first). */
+const HERO_RECOMMENDATION_SLOTS = [1, 3]
+
+function HomeLayout({ rows: baseRows, featured: baseFeatured, featuredLoading }: { rows: HomeRow[]; featured: BaseItemDto[]; featuredLoading: boolean }) {
   // The boot screen lifts once the hero has what it shows first.
   useEffect(() => {
     if (!featuredLoading) markAppReady()
   }, [featuredLoading])
   const { hidden } = usePluginRegistry()
+  const r = useMessages(recommendationMessages)
+  const { settings } = useLocalSettings()
+  // What others recommended: a row right after what the user is in the middle of, and (not seen yet) in the showcase.
+  const recommended = useRecommendedItems(settings.homeRecommendations || settings.heroRecommendations)
+  const rows = [...baseRows]
+  if (settings.homeRecommendations && (recommended.loading || recommended.items.length)) {
+    const after = rows.findIndex((row) => row.id === 'continue' || row.id === 'continue-watching')
+    rows.splice(after + 1, 0, { id: 'recommended', title: r.homeRow, items: recommended.items, loading: recommended.loading })
+  }
+  const featured = [...baseFeatured]
+  const badges = new Map<string, string>()
+  if (settings.heroRecommendations) {
+    // Not seen yet, and not a series already there through an episode the user is watching.
+    const fresh = recommended.items.filter((item) => !item.UserData?.Played && !featured.some((entry) => entry.SeriesId === item.Id))
+    fresh.slice(0, HERO_RECOMMENDATION_SLOTS.length).forEach((item, index) => {
+      // Already in the showcase (e.g. as similar to something watched): moved to its place, and labelled.
+      const at = featured.findIndex((entry) => entry.Id === item.Id)
+      if (at >= 0) featured.splice(at, 1)
+      featured.splice(Math.min(HERO_RECOMMENDATION_SLOTS[index]!, featured.length), 0, item)
+      const from = recommended.fromByItem.get(item.Id!)?.[0]
+      if (from) badges.set(item.Id!, r.heroBadge(from.name))
+    })
+  }
   const shown = applyTransforms('homeRows', rows).filter((row) => !hidden.includes(`home:${row.id}`))
   return (
     <div>
-      {!hidden.includes('home:hero') && <Hero items={featured} loading={featuredLoading} />}
+      {!hidden.includes('home:hero') && <Hero items={featured} loading={featuredLoading} badges={badges} />}
       <div className="relative -mt-16 space-y-10 pb-10">
         <PluginSlot name="home:top" className="px-4 sm:px-8" />
         {shown.map((row) => (

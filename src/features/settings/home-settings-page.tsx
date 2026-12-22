@@ -6,7 +6,7 @@ import { useUserViews } from '@/features/home/queries'
 import { categoryMessages, categoryOf, orderViews } from '@/features/library/categories'
 import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { Section, SelectField, SettingsPage, SettingsPending } from './fields'
+import { Section, SelectField, SettingsPage, SettingsPending, SwitchField } from './fields'
 import { homeSettingsMessages } from './home-settings-messages'
 import { useLocalSettings, type HomeLayout } from './local-settings'
 import { useUpdateConfiguration, useUserConfiguration } from './use-user-configuration'
@@ -54,7 +54,7 @@ export function HomeSettingsPage() {
   }
 
   return (
-    <SettingsPage title={t.title} description={t.description} resetKeys={['homeLayout']}>
+    <SettingsPage title={t.title} description={t.description} resetKeys={['homeLayout', 'homeRecommendations', 'heroRecommendations']}>
       <Section title={t.layout} scope="account">
         <SelectField
           id="home-layout"
@@ -63,6 +63,23 @@ export function HomeSettingsPage() {
           value={settings.homeLayout}
           options={layoutOptions}
           onChange={(value) => update({ homeLayout: value })}
+        />
+      </Section>
+
+      <Section title={t.recommendations} scope="account">
+        <SwitchField
+          id="home-recommendations"
+          label={t.recommendationsRow}
+          hint={t.recommendationsRowHint}
+          checked={settings.homeRecommendations}
+          onChange={(checked) => update({ homeRecommendations: checked })}
+        />
+        <SwitchField
+          id="hero-recommendations"
+          label={t.recommendationsHero}
+          hint={t.recommendationsHeroHint}
+          checked={settings.heroRecommendations}
+          onChange={(checked) => update({ heroRecommendations: checked })}
         />
       </Section>
 

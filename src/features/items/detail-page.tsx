@@ -30,7 +30,8 @@ import { TrackPicker, type TrackChoice } from './track-picker'
 import { useEpisodes, useItem, useItemContents, useOtherVersions, useSeasons, useSeriesGuestStars, useSeriesPlayTarget, useSetFavorite, useSetPlayed, useSimilarItems } from './queries'
 import { useUserViews } from '@/features/home/queries'
 import { ItemReviews } from '@/features/reviews/item-reviews'
-import { targetOf } from '@/features/reviews/reviews'
+import { mediaOf, targetOf } from '@/features/reviews/reviews'
+import { RecommendButton, RecommendedBy } from '@/features/reviews/recommend-ui'
 import { MediaAdminMenu } from '@/features/admin/media-admin'
 import { EpisodeDownloadButton, MovieDownloadButton, SeasonDownloadButton, useVideoDownloadMessages, useVideoUnavailable } from '@/features/player/video-download-ui'
 
@@ -101,6 +102,7 @@ export function DetailPage() {
           {meta.length > 0 && <p className="text-sm text-muted-foreground">{meta.join(' · ')}</p>}
           {series && <p className="text-sm text-muted-foreground">{t.seriesPart(series.index + 1, series.films.length, series.name)}</p>}
           <OtherVersions item={item} />
+          <RecommendedBy media={mediaOf(item)} />
           {!hideRatings && <RatingBadges item={item} />}
           {!!item.Genres?.length && (
             <div className="flex flex-wrap gap-2">
@@ -117,6 +119,7 @@ export function DetailPage() {
             {item.Type === 'Movie' && <MovieDownloadButton movie={item} />}
             {WATCHLIST_TYPES.has(item.Type ?? '') && <WatchlistButton item={item} />}
             {PLAYED_TYPES.has(item.Type ?? '') && <PlayedButton item={item} />}
+            <RecommendAction item={item} />
             <PluginSlot name="item:actions" context={{ item }} className="contents" />
             {/* Administrators: images, identify, refresh metadata. */}
             <MediaAdminMenu item={item} className="size-10 rounded-full border border-border/60 bg-background/40" />
@@ -143,6 +146,12 @@ export function DetailPage() {
       </div>
     </div>
   )
+}
+
+/** Recommending the film or series to people. */
+function RecommendAction({ item }: { item: BaseItemDto }) {
+  const target = targetOf(item)
+  return target ? <RecommendButton target={target} /> : null
 }
 
 /** Reviews of the film or series: the user's own and those of people they follow. */

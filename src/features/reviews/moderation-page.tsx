@@ -13,7 +13,7 @@ import { useRelativeTime } from '@/features/social/social-ui'
 import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { moderationMessages, reviewMessages } from './messages'
-import { ReviewText, Stars } from './review-ui'
+import { ReviewText, Score } from './review-ui'
 import { reviewHref, useModerate, useModerationReviews, type ModerationFilter, type Review } from './reviews'
 
 /**
@@ -91,7 +91,7 @@ function ModerationRow({ review, onRedact }: { review: Review; onRedact: () => v
           {review.title}
           {review.year && <span className="text-muted-foreground"> ({review.year})</span>}
         </Link>
-        {review.rating !== null && <Stars value={review.rating} />}
+        {review.rating !== null && <Score value={review.rating} />}
         <span className="text-xs text-muted-foreground">{when}</span>
         {review.removed && <Badge variant="destructive">{r.hiddenBadge}</Badge>}
         {review.redacted.length > 0 && <Badge variant="destructive">{r.moderatedBadge}</Badge>}

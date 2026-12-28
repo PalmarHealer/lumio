@@ -22,6 +22,7 @@ import { useFollowedArtists } from './playlists'
 import { useSocialFollow, useSocialMe, useSocialProfile, type SocialPerson } from '@/features/social/social'
 import { ActivityLine } from '@/features/social/social-ui'
 import { useListeningStats, useProfile, useProfilePlaylists } from './profiles'
+import { ImageCropDialog } from '@/components/image-crop-dialog'
 
 const messages = defineMessages({
   de: {
@@ -357,6 +358,8 @@ function ProfileDetailsDialog({ open, onOpenChange, name, tag }: { open: boolean
   const queryClient = useQueryClient()
   const fileInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  // A chosen photo waits for its part to be picked (cropped) before it goes up.
+  const [cropping, setCropping] = useState<File | null>(null)
 
   const refresh = async () => {
     // The new tag makes every picture of the user reload.
@@ -421,8 +424,18 @@ function ProfileDetailsDialog({ open, onOpenChange, name, tag }: { open: boolean
               accept="image/*"
               hidden
               onChange={(event) => {
-                void upload(event.target.files?.[0])
+                const file = event.target.files?.[0]
                 event.target.value = ''
+                if (file && !file.type.startsWith('image/')) return void toast.error(t.notAnImage)
+                if (file) setCropping(file)
+              }}
+            />
+            <ImageCropDialog
+              file={cropping}
+              onCancel={() => setCropping(null)}
+              onDone={(cropped) => {
+                setCropping(null)
+                void upload(cropped)
               }}
             />
           </div>

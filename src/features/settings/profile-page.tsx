@@ -15,6 +15,7 @@ import { DevicesSection } from './devices-section'
 import { Row, Section, SettingsPage } from './fields'
 import { profileMessages } from './messages'
 import { userOptions, useUserConfiguration } from './use-user-configuration'
+import { ImageCropDialog } from '@/components/image-crop-dialog'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
@@ -34,6 +35,8 @@ export function ProfilePage() {
   const user = useUserConfiguration()
   const fileInput = useRef<HTMLInputElement>(null)
   const t = useMessages(profileMessages)
+  // A chosen photo waits for its part to be picked (cropped) before it goes up.
+  const [cropping, setCropping] = useState<File | null>(null)
 
   const hasImage = !!user.data?.PrimaryImageTag
   const imageUrl = user.data ? getImageApi(api).getUserImageUrl(user.data, { width: 240 }) : undefined
@@ -78,7 +81,7 @@ export function ProfilePage() {
     if (!file) return
     if (!file.type.startsWith('image/')) return void toast.error(t.notAnImage)
     if (file.size > MAX_IMAGE_BYTES) return void toast.error(t.tooLarge)
-    upload.mutate(file)
+    setCropping(file)
   }
 
   return (
@@ -102,6 +105,14 @@ export function ProfilePage() {
             </div>
             <p className="text-xs text-muted-foreground">{t.imageFormats}</p>
             <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={(event) => onFileChosen(event.target.files?.[0])} />
+            <ImageCropDialog
+              file={cropping}
+              onCancel={() => setCropping(null)}
+              onDone={(cropped) => {
+                setCropping(null)
+                upload.mutate(cropped)
+              }}
+            />
           </div>
         </div>
       </Section>

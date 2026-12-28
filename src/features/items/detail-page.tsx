@@ -145,9 +145,10 @@ export function DetailPage() {
         {series && <MediaRow title={t.seriesRow(series.name)} items={series.films} currentId={item.Id} />}
         <PersonRow title={t.cast} people={cast.slice(0, 30).map((person) => ({ person }))} />
         {isSeries && <GuestStarsRow seriesId={item.Id!} />}
+        {/* Reviews right under the cast (and guest stars), above a series' seasons. */}
+        <ReviewsSection item={item} />
         {(item.Type === 'Playlist' || item.Type === 'BoxSet') && <ContentsSection item={item} />}
         {isSeries && <SeasonsSection key={`${item.Id}:${search.get('episode') ?? ''}`} series={item} seriesId={item.Id!} highlightId={search.get('episode') ?? undefined} />}
-        <ReviewsSection item={item} />
         <SimilarRow item={item} exclude={series?.films} />
         <PluginSlot name="item:bottom" context={{ item }} className="px-4 sm:px-8" />
       </div>

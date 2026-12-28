@@ -22,7 +22,7 @@ import { MediaSession as NativeMediaSession } from '@capgo/capacitor-media-sessi
 import { flushPlays, logBuffering, logPlay, type EndReason, type PlayContext, type StartReason } from './play-log'
 import { downloadedAudioUrl, downloadId, isDownloaded, setDownloadQuality, setDownloadSource, setReleaseHandler } from './downloads'
 import { DIRECT_FORMATS } from './quality'
-import { setSleepHandler, sleepsAfterTrack, stopsAfterTrack } from './sleep-timer'
+import { checkSleepTimer, setSleepHandler, sleepsAfterTrack, stopsAfterTrack } from './sleep-timer'
 import type { Transition } from '../mixer/types'
 import { asPlayed, createDeck, createMaster, freezeDeck, handoverPoint, rampAt, releaseEcho, releaseReverb, resetDeck, scheduleTransition, tailsEnd, ECHO_TAIL_S, type Deck, type Master } from '../mixer/engine'
 import { bSettled, deckPlan, positionAt, rateOf, timeOfAdvance, trackSpan, withBrake, type DeckPlan } from '../mixer/deck-schedule'
@@ -542,6 +542,7 @@ function wire(element: HTMLAudioElement) {
     setTime({ position: element.currentTime, duration: durationOf() })
     if (Date.now() - positionSavedAt > SAVE_POSITION_MS) writeSession()
     mixerTick()
+    checkSleepTimer()
   })
   element.addEventListener('durationchange', () => {
     if (!current()) return

@@ -38,6 +38,18 @@ export function setSleepTimer(choice: number | 'track' | null) {
   set({ endsAt, endOfTrack: false })
 }
 
+/**
+ * Whether the time is up, asked as the music plays (its time updates): on phones the page's own timeout can fire far
+ * too late or not at all while the screen is off (the system holds a background app's timers back), the playing
+ * track's progress still comes. Pauses then and ends the timer.
+ */
+export function checkSleepTimer() {
+  if (timer.endsAt === null || Date.now() < timer.endsAt) return
+  window.clearTimeout(timeout)
+  set({ endsAt: null, endOfTrack: false })
+  pause()
+}
+
 /** At a track's end: whether to stop here (and the timer is done then). */
 export function stopsAfterTrack() {
   if (!timer.endOfTrack) return false

@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { useCallback, useSyncExternalStore } from 'react'
 import { useAuthedSession, useSession } from '@/features/auth/session'
 import { onCellular } from '@/lib/network'
+import { SKIP_STEPS_VERSION, skipStepsUpgrade } from './account-skip-steps'
 
 export type SegmentAction = 'None' | 'AskToSkip' | 'Skip'
 export type SegmentKind = 'Intro' | 'Preview' | 'Recap' | 'Commercial' | 'Outro'
@@ -52,6 +53,11 @@ export interface LocalSettings {
   maxBitrateCellular: number | null
   skipForwardSeconds: number
   skipBackSeconds: number
+  /**
+   * Which skip steps the account's copy was brought up to (it follows the account and has no settingsVersion of its own):
+   * 2 = 15 s back and 10 s forward instead of 10 and 30. See `applyAccountSettings`.
+   */
+  skipStepsVersion: number
   /** Which defaults the stored settings were last brought up to (see `parse`). */
   settingsVersion: number
   segmentActions: Record<SegmentKind, SegmentAction>
@@ -163,6 +169,7 @@ export interface TasteExclusions {
 export const ACCOUNT_SETTINGS = [
   'skipForwardSeconds',
   'skipBackSeconds',
+  'skipStepsVersion',
   'segmentActions',
   'subtitleStyle',
   'subtitleSize',
@@ -219,6 +226,7 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   // Back a little further than forward: skipping back and forward again lands before where it was, not mid-sentence.
   skipForwardSeconds: 10,
   skipBackSeconds: 15,
+  skipStepsVersion: SKIP_STEPS_VERSION,
   settingsVersion: SETTINGS_VERSION,
   segmentActions: { Intro: 'AskToSkip', Preview: 'None', Recap: 'None', Commercial: 'None', Outro: 'AskToSkip' },
   subtitleStyle: 'custom',
@@ -358,6 +366,14 @@ function write(userId: string, patch: Partial<LocalSettings>, fromAccount = fals
 /** Takes over the account's settings from the server (on connecting, and when another device changes one). */
 export function applyAccountSettings(userId: string, data: Record<string, unknown>) {
   const shared = accountPart(data)
+  // Saved before the new skip steps: brought up once, and the marker goes up with it (see account-skip-steps).
+  const upgrade = skipStepsUpgrade(data, DEFAULT_SETTINGS)
+  if (upgrade) {
+    write(userId, { ...shared, ...upgrade }, true)
+    // Up to the account (the uploader is set before the account's copy is asked for).
+    write(userId, upgrade)
+    return
+  }
   if (Object.keys(shared).length) write(userId, shared, true)
 }
 

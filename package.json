@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "test:mixer": "node --test src/features/listen/mixer/tests/*.test.ts",
     "test:server": "node --test --no-warnings server/src/*.test.ts",
+    "test:settings": "node --test src/features/settings/tests/*.test.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {

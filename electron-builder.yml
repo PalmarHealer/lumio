@@ -11,6 +11,8 @@ directories:
 files:
   - main.mjs
   - preload.cjs
+  # Imported by main.mjs: every module it loads must be listed, or the packaged app starts without a window.
+  - data-location.mjs
   - icon.png
   - dist/**/*
   - package.json

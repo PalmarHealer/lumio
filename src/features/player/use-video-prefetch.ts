@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { useAuthedSession } from '@/features/auth/session'
 import { useLocalSettings } from '@/features/settings/local-settings'
 import { downloadsWaitForWifi } from '@/lib/network'
-import { downloadVideo, videoCacheAvailable } from './video-cache'
+import { downloadVideo, videoCacheAvailable, roomForVideos } from './video-cache'
 
 const MBIT = 1_000_000
 const GB = 1024 * 1024 * 1024
@@ -37,8 +37,11 @@ export function useVideoPrefetch(item: BaseItemDto | undefined, active: boolean,
         if (cancelled) return
         // 0: the original quality (the file as it is where the browser plays it, else converted at its own bitrate).
         const original = !settings.videoBitrateMbit
+        // An episode bigger than the room left (little space on the device) streams instead of being stored ahead.
+        const room = await roomForVideos(settings.videoCacheGb * GB)
+        if (original && (episode.MediaSources?.[0]?.Size ?? 0) > room) continue
         await downloadVideo(api, session, episode, {
-          maxBytes: settings.videoCacheGb * GB,
+          maxBytes: room,
           bitrate: original ? episode.MediaSources?.[0]?.Bitrate || ORIGINAL_BITRATE_UNKNOWN : settings.videoBitrateMbit * MBIT,
           original,
           originalQuality: original,

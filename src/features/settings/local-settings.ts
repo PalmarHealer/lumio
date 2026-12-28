@@ -209,8 +209,8 @@ export function setAccountUploader(next: typeof accountUploader) {
   accountUploader = next
 }
 
-/** 2: skipping 10 s forward and 15 s back instead of 30 and 10. */
-const SETTINGS_VERSION = 2
+/** 2: skipping 10 s forward and 15 s back instead of 30 and 10. 3: the episode cache holds 10 GB instead of 5. */
+const SETTINGS_VERSION = 3
 
 export const DEFAULT_SETTINGS: LocalSettings = {
   maxAudioChannels: -1,
@@ -262,7 +262,8 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   musicAutoplay: true,
   musicNormalization: 'off',
   videoPrefetch: 1,
-  videoCacheGb: 5,
+  // Two episodes in original quality (prepared episodes come in it by default).
+  videoCacheGb: 10,
   videoBitrateMbit: 0,
   videoDownloadMbit: 8,
   concertLocation: null,
@@ -312,11 +313,14 @@ function parse(raw: string | null): LocalSettings {
     // new steps once (a pair chosen later, on version 2, stays).
     const oldSkip = (stored.settingsVersion ?? 1) < 2 && stored.skipForwardSeconds === 30 && stored.skipBackSeconds === 10
     const skip = oldSkip ? { skipForwardSeconds: DEFAULT_SETTINGS.skipForwardSeconds, skipBackSeconds: DEFAULT_SETTINGS.skipBackSeconds } : {}
+    // The untouched 5 GB episode cache grows to the new 10 GB once (a size chosen later stays).
+    const cache = (stored.settingsVersion ?? 1) < 3 && stored.videoCacheGb === 5 ? { videoCacheGb: DEFAULT_SETTINGS.videoCacheGb } : {}
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
       ...mobile,
       ...skip,
+      ...cache,
       settingsVersion: SETTINGS_VERSION,
       segmentActions: { ...DEFAULT_SETTINGS.segmentActions, ...stored.segmentActions },
       syncPlay: { ...DEFAULT_SYNCPLAY, ...stored.syncPlay },

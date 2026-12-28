@@ -199,6 +199,18 @@ export function useVideoStored(itemId: string | null | undefined) {
   )
 }
 
+/**
+ * The room episodes stored ahead may take: the chosen limit, but never more than half of what the browser still lets
+ * Lumio store (with what they take already), so a phone or a browser with little space isn't filled up by them.
+ */
+export async function roomForVideos(limit: number) {
+  const estimate = await navigator.storage?.estimate?.().catch(() => undefined)
+  if (!estimate?.quota) return limit
+  const cached = Object.values(index).reduce((sum, entry) => sum + (entry.pinned ? 0 : entry.bytes), 0)
+  const free = Math.max(0, estimate.quota - (estimate.usage ?? 0))
+  return Math.min(limit, cached + free / 2)
+}
+
 /** What the player needs to play a stored copy: the file, the subtitles as object URLs, and the item's streams. */
 export async function cachedVideo(itemId: string) {
   const entry = index[itemId]

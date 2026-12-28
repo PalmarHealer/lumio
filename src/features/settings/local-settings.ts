@@ -52,6 +52,8 @@ export interface LocalSettings {
   maxBitrateCellular: number | null
   skipForwardSeconds: number
   skipBackSeconds: number
+  /** Which defaults the stored settings were last brought up to (see `parse`). */
+  settingsVersion: number
   segmentActions: Record<SegmentKind, SegmentAction>
   subtitleStyle: 'custom' | 'native'
   subtitleSize: SubtitleSize
@@ -204,12 +206,17 @@ export function setAccountUploader(next: typeof accountUploader) {
   accountUploader = next
 }
 
+/** 2: skipping 10 s forward and 15 s back instead of 30 and 10. */
+const SETTINGS_VERSION = 2
+
 export const DEFAULT_SETTINGS: LocalSettings = {
   maxAudioChannels: -1,
   maxBitrate: null,
   maxBitrateCellular: -1,
-  skipForwardSeconds: 30,
-  skipBackSeconds: 10,
+  // Back a little further than forward: skipping back and forward again lands before where it was, not mid-sentence.
+  skipForwardSeconds: 10,
+  skipBackSeconds: 15,
+  settingsVersion: SETTINGS_VERSION,
   segmentActions: { Intro: 'AskToSkip', Preview: 'None', Recap: 'None', Commercial: 'None', Outro: 'AskToSkip' },
   subtitleStyle: 'custom',
   subtitleSize: 'normal',
@@ -297,10 +304,16 @@ function parse(raw: string | null): LocalSettings {
     // the new moderate one.
     const legacyMobile = stored.musicQualityCellular
     const mobile = stored.musicQualityMobile === undefined && legacyMobile !== undefined && legacyMobile !== SAME_AS_WIFI ? { musicQualityMobile: legacyMobile } : {}
+    // Settings are stored whole, so old defaults look chosen: the untouched 30 s forward / 10 s back give way to the
+    // new steps once (a pair chosen later, on version 2, stays).
+    const oldSkip = (stored.settingsVersion ?? 1) < 2 && stored.skipForwardSeconds === 30 && stored.skipBackSeconds === 10
+    const skip = oldSkip ? { skipForwardSeconds: DEFAULT_SETTINGS.skipForwardSeconds, skipBackSeconds: DEFAULT_SETTINGS.skipBackSeconds } : {}
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
       ...mobile,
+      ...skip,
+      settingsVersion: SETTINGS_VERSION,
       segmentActions: { ...DEFAULT_SETTINGS.segmentActions, ...stored.segmentActions },
       syncPlay: { ...DEFAULT_SYNCPLAY, ...stored.syncPlay },
     }

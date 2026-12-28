@@ -53,6 +53,7 @@ import { startAfterIntro, useMediaSegments, type Segment } from './segments'
 import { fitLabels } from './labels'
 import { SettingsPanel } from './settings-panel'
 import { ScrubPreview } from './scrub-preview'
+import { createStartGate } from './start-gate'
 import { StatsOverlay } from './stats-overlay'
 import { usePreloadTrickplay, useTrickplay } from './trickplay'
 import { useVideoState } from './use-video-state'
@@ -71,8 +72,8 @@ const SUBTITLE_LINE_PX = 36
 const START_TOLERANCE_TICKS = 100_000_000
 /** This close to the end (2 s), a stream that stops or breaks off has finished. */
 const END_SLACK_TICKS = 20_000_000
-/** If the start position is never reached (e.g. beyond the end), trust the element's clock after this long. */
-const START_FALLBACK_MS = 15_000
+/** A hidden tab joining a Watch Together playback tells the group it is ready after this long, even without data. */
+const HIDDEN_SYNC_READY_MS = 3_000
 /** Seeking back this far from the end takes an offered "next episode" away again. */
 const UP_NEXT_CLEAR_SECONDS = 10
 /** Clicks this soon after the controls appeared belong to the tap that showed them. */
@@ -215,6 +216,8 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   }, [id])
   /** Current position in ticks on the item's own timeline; set by the stream effect. */
   const positionTicks = useRef<() => number>(() => choice.startTicks)
+  /** The next 'seeked' comes from a seek the user (or the group) asked for, not from the stream itself (see start-gate). */
+  const chosenSeek = useRef(false)
   /** The running hls.js instance (HLS streams only); scrubbing pauses its loading. */
   const hlsInstance = useRef<Hls | null>(null)
   /** Set by a stream restart (track/quality switch) that happened while paused, so the new stream doesn't autoplay. */
@@ -379,14 +382,19 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     const startTicks = choice.startTicks
     const offsetTicks = data.transcoded && !data.hls ? startTicks : 0
     // Until the stream has actually reached its start position the element reports 0. Reporting or reusing that 0
-    // (leaving during a slow transcode start, switching audio before the first frame) would wipe the resume point.
-    let startReached = offsetTicks === startTicks
+    // (leaving during a slow transcode start, switching audio before the first frame, a tab the browser never showed)
+    // would wipe the resume point; nothing is reported before it really plays (see start-gate).
+    const gate = createStartGate({ startTicks, offsetTicks, toleranceTicks: START_TOLERANCE_TICKS })
     const elementTicks = () => secondsToTicks(element.currentTime) + offsetTicks
-    const checkStart = () => {
-      if (!startReached && Math.abs(elementTicks() - startTicks) < START_TOLERANCE_TICKS) startReached = true
+    const checkStart = () => gate.at(elementTicks())
+    const onSeekedGate = () => {
+      gate.seeked(elementTicks(), chosenSeek.current)
+      chosenSeek.current = false
     }
-    const startFallback = window.setTimeout(() => (startReached = true), START_FALLBACK_MS)
-    positionTicks.current = () => (startReached ? elementTicks() : startTicks)
+    const onDurationGate = () => {
+      if (Number.isFinite(element.duration)) gate.duration(secondsToTicks(element.duration))
+    }
+    positionTicks.current = () => gate.position(elementTicks())
     const info = () => ({
       ItemId: id,
       MediaSourceId: data.mediaSourceId,
@@ -421,7 +429,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
       element.removeEventListener('seeking', onSeeking)
     }
     const report = (kind: 'progress' | 'stopped') => {
-      if (kind === 'progress' && !startReached) return
+      if (kind === 'progress' ? !gate.canReportProgress : !gate.canReportStop) return
       // When the stop can't be reported (offline, e.g. a stored episode), it is kept and handed in later: watched to
       // the end counts as watched, otherwise where it was left.
       const keep = () => kind === 'stopped' && keepStop(positionTicks.current(), Number.isFinite(element.duration) ? secondsToTicks(element.duration) : 0, watch)
@@ -439,7 +447,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     // stream from "where it stopped", i.e. past its end, comes back from the beginning), so it counts as the end.
     const atEnd = () => {
       const runtime = itemRef.current?.RunTimeTicks || (Number.isFinite(element.duration) ? secondsToTicks(element.duration) + offsetTicks : 0)
-      return startReached && runtime > 0 && positionTicks.current() >= runtime - END_SLACK_TICKS
+      return gate.reached && runtime > 0 && positionTicks.current() >= runtime - END_SLACK_TICKS
     }
     let gaveUp = false
     const fail = (reason: string) => {
@@ -490,7 +498,8 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
       if (!data.transcoded || data.hls) element.addEventListener('loadedmetadata', seekToStart, { once: true })
     }
     element.addEventListener('timeupdate', checkStart)
-    element.addEventListener('seeked', checkStart)
+    element.addEventListener('seeked', onSeekedGate)
+    element.addEventListener('loadedmetadata', onDurationGate)
 
     const onError = () => {
       const error = element.error
@@ -526,7 +535,16 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
       element.addEventListener('canplay', onCanPlay, { once: true })
       element.addEventListener('waiting', onStall)
       element.addEventListener('playing', onResume)
+      // A tab the browser never showed loads no media until it is shown, so it would never be ready and the group
+      // would wait for it. It says so anyway; once shown it loads and the drift correction brings it to the group.
+      const hiddenReady =
+        document.visibilityState === 'hidden'
+          ? window.setTimeout(() => {
+              if (element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) syncRef.current.ready(positionTicks.current(), wantsPlayingRef.current)
+            }, HIDDEN_SYNC_READY_MS)
+          : undefined
       removeSyncListeners = () => {
+        window.clearTimeout(hiddenReady)
         element.removeEventListener('canplay', onCanPlay)
         element.removeEventListener('waiting', onStall)
         element.removeEventListener('playing', onResume)
@@ -536,10 +554,9 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     } else {
       element.play().catch(() => undefined)
     }
-    sessionApi.reportPlaybackStart({ playbackStartInfo: { ...info(), PositionTicks: choice.startTicks } }).catch(() => undefined)
     const shareActivity = () => {
       const current = itemRef.current
-      if (!current?.Id || isAudio) return
+      if (!current?.Id || isAudio || !gate.started) return
       reportActivity({
         itemId: current.Id,
         name: current.Name ?? '',
@@ -550,19 +567,26 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
         playing: !element.paused,
       })
     }
-    element.addEventListener('play', shareActivity)
+    // Started once it really plays (not when play() is merely asked for): only then Jellyfin, friends and plugins hear of it.
+    const onPlaying = () => {
+      if (gate.playing()) {
+        sessionApi.reportPlaybackStart({ playbackStartInfo: { ...info(), PositionTicks: positionTicks.current() } }).catch(() => undefined)
+        emitPluginEvent('playback:start', { itemId: id, positionTicks: startTicks })
+      }
+      shareActivity()
+    }
+    element.addEventListener('playing', onPlaying)
     element.addEventListener('pause', shareActivity)
-    emitPluginEvent('playback:start', { itemId: id, positionTicks: startTicks })
     const timer = window.setInterval(() => report('progress'), PROGRESS_INTERVAL_MS)
 
     return () => {
       removeSyncListeners()
       removeWatchListeners()
       window.clearInterval(timer)
-      window.clearTimeout(startFallback)
       element.removeEventListener('loadedmetadata', seekToStart)
       element.removeEventListener('timeupdate', checkStart)
-      element.removeEventListener('seeked', checkStart)
+      element.removeEventListener('seeked', onSeekedGate)
+      element.removeEventListener('loadedmetadata', onDurationGate)
       element.removeEventListener('loadedmetadata', onMetadata)
       element.removeEventListener('loadeddata', onLoadedData)
       element.removeEventListener('playing', onFirstPlay)
@@ -573,11 +597,11 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
       element.removeEventListener('waiting', onWaiting)
       element.removeEventListener('pause', onPauseOrPlay)
       element.removeEventListener('play', onPauseOrPlay)
-      element.removeEventListener('play', shareActivity)
+      element.removeEventListener('playing', onPlaying)
       element.removeEventListener('pause', shareActivity)
-      if (!isAudio) reportActivity(null)
+      if (!isAudio && gate.started) reportActivity(null)
       report('stopped')
-      emitPluginEvent('playback:stop', { itemId: id, positionTicks: positionTicks.current() })
+      if (gate.started) emitPluginEvent('playback:stop', { itemId: id, positionTicks: positionTicks.current() })
       // Freeze the last position: the element is about to be emptied, and a menu choice made while the next stream
       // loads must still resume from here rather than from 0.
       const last = positionTicks.current()
@@ -675,10 +699,18 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
         const latest = runtimeSeconds > 0 ? runtimeSeconds - 3 : Infinity
         setChoice((current) => ({ ...current, startTicks: secondsToTicks(Math.max(Math.min(seconds, latest), 0)) }))
       } else if (Number.isFinite(el.duration)) {
+        chosenSeek.current = true
         el.currentTime = Math.min(Math.max(seconds, 0), el.duration)
       } else {
         // No metadata yet (stream still starting): apply the seek as soon as it can be.
-        el.addEventListener('loadedmetadata', () => (el.currentTime = Math.max(seconds, 0)), { once: true })
+        el.addEventListener(
+          'loadedmetadata',
+          () => {
+            chosenSeek.current = true
+            el.currentTime = Math.max(seconds, 0)
+          },
+          { once: true },
+        )
       }
     },
     [progressiveTranscode, runtimeSeconds],
@@ -840,6 +872,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
           onSeeked: () => {
             setSettledAt(el.currentTime)
             if (drag.pending === null) return
+            chosenSeek.current = true
             el.currentTime = drag.pending
             drag.pending = null
           },
@@ -853,7 +886,10 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
       setScrubLive(buffered)
       if (!buffered) return
       if (el.seeking) scrubbing.current.pending = seconds
-      else el.currentTime = seconds
+      else {
+        chosenSeek.current = true
+        el.currentTime = seconds
+      }
     },
     [canScrubLive],
   )

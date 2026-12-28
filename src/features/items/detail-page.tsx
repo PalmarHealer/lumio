@@ -29,6 +29,8 @@ import { usePlayTarget } from './play-target'
 import { TrackPicker, type TrackChoice } from './track-picker'
 import { useEpisodes, useItem, useItemContents, useOtherVersions, useSeasons, useSeriesGuestStars, useSeriesPlayTarget, useSetFavorite, useSetPlayed, useSimilarItems } from './queries'
 import { useUserViews } from '@/features/home/queries'
+import { PlaylistOwnerBar } from './playlist-owner-bar'
+import { usePlaylistAccessInfo } from './video-playlists'
 import { ItemReviews, LumioRatingBadge } from '@/features/reviews/item-reviews'
 import { mediaOf, targetOf } from '@/features/reviews/reviews'
 import { RecommendButton, RecommendedBy } from '@/features/reviews/recommend-ui'
@@ -186,11 +188,14 @@ function Title({ item }: { item: BaseItemDto }) {
 function ContentsSection({ item }: { item: BaseItemDto }) {
   const t = useMessages(detailMessages)
   const contents = useItemContents(item)
-  if (!contents.isLoading && !contents.data?.length) return null
+  // A playlist of the user's (or shared with them): its controls, and entries they can take out from each card's menu.
+  const access = usePlaylistAccessInfo(item.Type === 'Playlist' ? item : undefined).data
+  if (!contents.isLoading && !contents.data?.length && !access?.canEdit) return null
   return (
     <section className="space-y-4 px-4 sm:px-8">
       <h2 className="text-lg font-semibold tracking-tight">{t.contents(contents.data?.length ?? 0)}</h2>
-      <ItemGrid items={contents.data ?? []} loading={contents.isLoading} />
+      {access?.canEdit && <PlaylistOwnerBar playlist={item} entries={contents.data ?? []} isPublic={access.isPublic} />}
+      <ItemGrid items={contents.data ?? []} loading={contents.isLoading} playlistId={access?.canEdit ? item.Id! : undefined} />
     </section>
   )
 }

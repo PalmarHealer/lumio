@@ -12,6 +12,7 @@ import { useAuthedSession } from '@/features/auth/session'
 import { rankResults, type ArtistAffinity } from '@/features/search/rank'
 import type { AppMode } from '@/lib/app-mode'
 import { trackIndex } from '@/lib/unscanned'
+import { playlistAccess } from './video-playlists'
 
 const PAGE_SIZE = 60
 
@@ -153,6 +154,7 @@ const SORT_FIELDS: Record<LibrarySort, ItemSortBy[]> = {
  */
 export function useLibrary(parentId: string, collectionType: string | undefined, ready: boolean, query: LibraryQuery) {
   const { api, session } = useAuthedSession()
+  const playlists = collectionType === 'playlists'
   // "Gesehen" and "Ungesehen" together mean everything, so neither narrows anything.
   const played = query.filters.includes('played')
   const unplayed = query.filters.includes('unplayed')
@@ -177,13 +179,18 @@ export function useLibrary(parentId: string, collectionType: string | undefined,
         isPlayed: played === unplayed ? undefined : played,
         isFavorite: query.filters.includes('favorite') || undefined,
         searchTerm: query.search || undefined,
-        fields: [ItemFields.PrimaryImageAspectRatio],
+        fields: playlists ? [ItemFields.PrimaryImageAspectRatio, ItemFields.CanDelete] : [ItemFields.PrimaryImageAspectRatio],
         startIndex: pageParam,
         limit: PAGE_SIZE,
       })
-      return pageOf(data, pageParam)
+      const page = pageOf(data, pageParam)
+      if (!playlists) return page
+      // Playlists: the user's own and those shared with them. Others' public playlists open by their link, but don't
+      // fill everyone's list.
+      const access = await Promise.all(page.items.map((item) => playlistAccess(api, session.userId, item)))
+      return { ...page, items: page.items.filter((_, index) => access[index]!.listed) }
     },
-    getNextPageParam: (last) => (last.items.length > 0 && last.next < last.total ? last.next : undefined),
+    getNextPageParam: (last) => (last.fetched > 0 && last.next < last.total ? last.next : undefined),
   })
 }
 
@@ -418,7 +425,8 @@ export function useItemContents(item: BaseItemDto) {
 
 function pageOf(data: { Items?: BaseItemDto[] | null; TotalRecordCount?: number | null }, start: number) {
   const items = data.Items ?? []
-  return { items, next: start + items.length, total: data.TotalRecordCount ?? 0 }
+  // `fetched`: how many came from the server (a page narrowed down afterwards may hold fewer, even none).
+  return { items, next: start + items.length, total: data.TotalRecordCount ?? 0, fetched: items.length }
 }
 
 /** An item's parents up to its library (user view). */

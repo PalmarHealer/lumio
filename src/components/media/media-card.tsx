@@ -18,6 +18,7 @@ import { landscapeImageUrl, portraitImageUrl } from '@/lib/images'
 import { artistsOf, itemHref, SQUARE_TYPES } from '@/lib/item-links'
 import { cn } from '@/lib/utils'
 import { useLocalizedItem } from '@/lib/localized'
+import { ItemContextMenu, type PlaylistEntry } from '@/features/items/item-menu'
 
 export type CardShape = 'poster' | 'landscape'
 
@@ -28,6 +29,8 @@ interface MediaCardProps {
   fluid?: boolean
   /** Highlighted as the item currently open (e.g. within its film series). */
   current?: boolean
+  /** The playlist it stands in, when it may be taken out of it from its menu. */
+  entry?: PlaylistEntry
 }
 
 /**
@@ -77,7 +80,7 @@ if (typeof window !== 'undefined') {
   )
 }
 
-export function MediaCard({ item: jellyfinItem, shape = 'poster', fluid, current }: MediaCardProps) {
+export function MediaCard({ item: jellyfinItem, shape = 'poster', fluid, current, entry }: MediaCardProps) {
   const { api, session } = useAuthedSession()
   // In the interface's language.
   const item = useLocalizedItem(jellyfinItem)
@@ -213,6 +216,7 @@ export function MediaCard({ item: jellyfinItem, shape = 'poster', fluid, current
 
   return (
     <>
+      <ItemContextMenu item={item} entry={entry}>
       <Link
         to={href}
         // The detail page shows this (already loaded) poster while its own data loads, whichever card was used.
@@ -259,6 +263,7 @@ export function MediaCard({ item: jellyfinItem, shape = 'poster', fluid, current
         <p className={cn('mt-2 truncate text-sm font-medium', item.Type === 'MusicArtist' && 'text-center')}>{title}</p>
         <p className={cn('truncate text-xs text-muted-foreground', item.Type === 'MusicArtist' && 'text-center')}>{item.Type === 'MusicArtist' ? t.artist : (subtitle(item) ?? ' ')}</p>
       </Link>
+      </ItemContextMenu>
 
       {anchor &&
         phase !== 'closed' &&

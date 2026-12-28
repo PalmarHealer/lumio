@@ -172,6 +172,10 @@ export function usePlaylistActions() {
   const queryClient = useQueryClient()
   const refresh = (playlistId?: string) => {
     void queryClient.invalidateQueries({ queryKey: ['playlists'] })
+    // Watch's side: its playlists, the Playlists library and a playlist page's entries.
+    void queryClient.invalidateQueries({ queryKey: ['video-playlists'] })
+    void queryClient.invalidateQueries({ queryKey: ['library'] })
+    if (playlistId) void queryClient.invalidateQueries({ queryKey: ['item-contents', session.userId, playlistId] })
     if (playlistId) {
       void queryClient.invalidateQueries({ queryKey: ['playlist-tracks', session.userId, playlistId] })
       void queryClient.invalidateQueries({ queryKey: ['playlist-access', playlistId] })
@@ -193,10 +197,11 @@ export function usePlaylistActions() {
   }
 
   const create = useMutation({
-    mutationFn: async ({ name, ids = [] }: { name: string; ids?: string[] }) => {
+    mutationFn: async ({ name, ids = [], mediaType = MediaType.Audio }: { name: string; ids?: string[]; mediaType?: MediaType }) => {
       const id = (
         await playlists.createPlaylist({
-          createPlaylistDto: { Name: name, Ids: ids, UserId: session.userId, MediaType: MediaType.Audio, IsPublic: false },
+          // Private to begin with; Watch's playlists are video playlists, Listen's music ones.
+          createPlaylistDto: { Name: name, Ids: ids, UserId: session.userId, MediaType: mediaType, IsPublic: false },
         })
       ).data.Id!
       await markOwner(id)

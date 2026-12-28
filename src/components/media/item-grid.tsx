@@ -10,17 +10,24 @@ interface ItemGridProps {
   hasMore?: boolean
   loadingMore?: boolean
   onLoadMore?: () => void
+  /** A playlist's entries the user may take out (from each card's menu). */
+  playlistId?: string
 }
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-5 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]'
 
-export function ItemGrid({ items, loading, hasMore, loadingMore, onLoadMore }: ItemGridProps) {
+export function ItemGrid({ items, loading, hasMore, loadingMore, onLoadMore, playlistId }: ItemGridProps) {
   return (
     <>
       <div className={GRID}>
         {loading && Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="aspect-[2/3] rounded-lg" />)}
         {items.map((item) => (
-          <MediaCard key={item.Id} item={item} fluid />
+          <MediaCard
+            key={item.PlaylistItemId ?? item.Id}
+            item={item}
+            fluid
+            entry={playlistId && item.PlaylistItemId ? { playlistId, entryId: item.PlaylistItemId } : undefined}
+          />
         ))}
       </div>
       {hasMore && onLoadMore && <LoadMoreSentinel loading={loadingMore} onLoadMore={onLoadMore} />}

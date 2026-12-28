@@ -40,6 +40,7 @@ import { initialChoice, usePlayback, useStreamOptions, type PlaybackChoice } fro
 import { reportActivity } from '@/features/social/social'
 import { usePreloadNext } from './preload-next'
 import { carryTracks, matchTracks, type CarriedTracks } from './next-tracks'
+import { offerRating } from '@/features/reviews/rating-prompt'
 import { useVideoPrefetch } from './use-video-prefetch'
 import { forgetVideo, isVideoCached, isVideoPinned, storedAudio, storedQuality, useVideoStored } from './video-cache'
 import { useOffline } from '@/lib/network'
@@ -319,6 +320,26 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     setEpisodesOpen(false)
     setBreakDue(settings.breakReminderMinutes)
   })
+
+  // Watched to its end (nine tenths, as Jellyfin counts it played): a film, or the last episode of a season, asks for a
+  // rating of the film or series once the player is left (see rating-prompt).
+  const rateTarget = useRef<string | null>(null)
+  const watchedTo = useRef(0)
+  useEffect(() => {
+    const current = item.data
+    if (!current || isAudio) return
+    const seasonEnds = current.Type === 'Episode' && !!current.SeriesId && (next === null || (!!next && next.ParentIndexNumber !== current.ParentIndexNumber))
+    rateTarget.current = current.Type === 'Movie' ? current.Id! : seasonEnds ? current.SeriesId! : null
+  }, [item.data, next, isAudio])
+  useEffect(() => {
+    if (state.duration > 0) watchedTo.current = Math.max(watchedTo.current, state.currentTime / state.duration)
+  }, [state.currentTime, state.duration])
+  useEffect(
+    () => () => {
+      if (rateTarget.current && watchedTo.current >= 0.9) offerRating(rateTarget.current)
+    },
+    [],
+  )
 
   const lastEnded = useRef(0)
   /** `immediate`: straight on to the next one (credits skipped automatically), without the "next episode" countdown. */

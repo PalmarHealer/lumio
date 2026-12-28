@@ -23,6 +23,7 @@ const RESET_KEYS = [
   'skipBackSeconds',
   'segmentActions',
   'startAfterIntro',
+  'askToRate',
   'maxBitrate',
   'maxBitrateCellular',
   'maxAudioChannels',
@@ -158,6 +159,13 @@ export function PlaybackPage() {
           hint={t.startAfterIntroHint}
           checked={settings.startAfterIntro}
           onChange={(checked) => update({ startAfterIntro: checked })}
+        />
+        <SwitchField
+          id="ask-to-rate"
+          label={t.askToRateLabel}
+          hint={t.askToRateHint}
+          checked={settings.askToRate}
+          onChange={(checked) => update({ askToRate: checked })}
         />
       </Section>
 

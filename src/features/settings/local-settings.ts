@@ -70,6 +70,8 @@ export interface LocalSettings {
   playbackRate: number
   /** When an intro is known and playback would start inside it, start right after it instead. */
   startAfterIntro: boolean
+  /** After finishing a film or the last episode of a season, a small card asks for a rating (once per title). */
+  askToRate: boolean
   /** Near the end of an episode, prepare the next one (stream info, segments, images) so it starts faster. */
   preloadNextEpisode: boolean
   /** Load all seek-preview thumbnails in the background once a video plays. */
@@ -173,6 +175,7 @@ export const ACCOUNT_SETTINGS = [
   'videoFit',
   'playbackRate',
   'startAfterIntro',
+  'askToRate',
   'hoverPreview',
   'hoverDelayMs',
   'controlsHideSeconds',
@@ -230,6 +233,7 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   videoFit: 'auto',
   playbackRate: 1,
   startAfterIntro: false,
+  askToRate: true,
   preloadNextEpisode: true,
   preloadTrickplay: true,
   hoverPreview: true,

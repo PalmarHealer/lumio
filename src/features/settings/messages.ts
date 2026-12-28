@@ -323,6 +323,8 @@ export const playbackMessages = defineMessages({
     speedHint: 'Lässt sich im Player pro Video ändern.',
     fitLabel: 'Bildformat',
     fitHint: '„Automatisch“ erkennt eingebettete schwarze Balken und füllt den Bildschirm, wenn dabei kaum Bild verloren geht.',
+    askToRateLabel: 'Nach dem Schauen nach einer Bewertung fragen',
+    askToRateHint: 'Nach einem Film oder der letzten Folge einer Staffel fragt eine kleine Karte, wie es dir gefallen hat (einmal pro Titel, nur wenn noch nicht bewertet).',
     startAfterIntroLabel: 'Direkt nach dem Vorspann starten',
     startAfterIntroHint:
       'Beginnt eine Folge in ihrem Vorspann (meist am Anfang), wird gleich ab dessen Ende geladen und abgespielt – ohne Laden und Springen. Braucht erkannte Mediensegmente (z. B. Intro Skipper).',
@@ -447,6 +449,8 @@ export const playbackMessages = defineMessages({
     speedHint: 'Can be changed per video in the player.',
     fitLabel: 'Aspect ratio',
     fitHint: '“Automatic” detects embedded black bars and fills the screen if hardly any picture is lost.',
+    askToRateLabel: 'Ask for a rating after watching',
+    askToRateHint: 'After a film or the last episode of a season, a small card asks how you liked it (once per title, only if not rated yet).',
     startAfterIntroLabel: 'Start right after the intro',
     startAfterIntroHint:
       'If an episode starts inside its intro (usually at the beginning), it loads and plays from the intro’s end right away, without loading and jumping. Needs detected media segments (e.g. Intro Skipper).',

@@ -64,6 +64,7 @@ function useEntries(): Entry[] {
     ['playback', 'skip-back', play.skipBack],
     ['playback', 'segment-Intro', play.segments, `${play.segmentsDescription} ${play.kindIntro} ${play.kindOutro} ${play.kindRecap} ${play.kindPreview} ${play.kindCommercial}`],
     ['playback', 'start-after-intro', play.startAfterIntroLabel, play.startAfterIntroHint],
+    ['playback', 'ask-to-rate', play.askToRateLabel, play.askToRateHint],
     ['playback', 'max-bitrate', play.bitrateLabel, play.bitrateHint],
     cellular && ['playback', 'max-bitrate-cellular', play.bitrateCellularLabel, play.bitrateCellularHint],
     ['playback', 'max-audio-channels', play.channelsLabel, play.channelsHint],

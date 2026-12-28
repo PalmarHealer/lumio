@@ -5,6 +5,7 @@ import { NotFound } from '@/components/not-found'
 import { AppShell, RequireSession } from '@/components/app-shell'
 import { StorageNotice } from '@/components/storage-notice'
 import { AppPromo } from '@/components/app-promo'
+import { RatingPrompt } from '@/features/reviews/rating-prompt'
 import { AppDownloadHost } from '@/components/app-download-dialog'
 import { UpdateReady } from '@/components/update-ready'
 import { Toaster } from '@/components/ui/sonner'
@@ -83,6 +84,7 @@ function RootLayout() {
       <SocialHostWhenSignedIn />
       {/* In a browser: once, the hint to Lumio's app for this system. */}
       <AppPromo />
+      <RatingPrompt />
       <AppDownloadHost />
       {/* Lumio's apps: a downloaded update, ready to install. */}
       <UpdateReady />

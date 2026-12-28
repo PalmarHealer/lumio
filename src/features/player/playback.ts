@@ -7,7 +7,8 @@ import { useAuthedSession } from '@/features/auth/session'
 import { streamingMaxBitrate, type LocalSettings } from '@/features/settings/local-settings'
 import { useLocale } from '@/lib/i18n'
 import { audioLabel, labelStreams, subtitleLabel } from '@/lib/track-labels'
-import { cachedVideo } from './video-cache'
+import { downloadsWaitForWifi } from '@/lib/network'
+import { cachedVideo, storedQuality } from './video-cache'
 import { buildDeviceProfile } from './device-profile'
 
 export interface StreamOption {
@@ -154,8 +155,12 @@ export function playbackOptions(
     staleTime: Infinity,
     retry: false,
     queryFn: async (): Promise<Playback> => {
-      // An episode stored ahead plays from the browser (instant, offline), unless another audio track is asked for.
-      const stored = isAudio || choice.stream || choice.transcode ? null : await cachedVideo(itemId)
+      // An episode stored ahead plays from the browser (instant, offline), unless another audio track is asked for, or
+      // it was stored in a lower quality than the player may stream (online, and not held to Wi-Fi on mobile data).
+      const storedBitrate = storedQuality(itemId)
+      const streamBetter =
+        typeof storedBitrate === 'number' && navigator.onLine && !downloadsWaitForWifi() && (choice.maxBitrate == null || choice.maxBitrate > storedBitrate)
+      const stored = isAudio || choice.stream || choice.transcode || streamBetter ? null : await cachedVideo(itemId)
       if (stored && (choice.audio == null || choice.audio === stored.audioIndex)) {
         const subtitles = Object.keys(stored.subtitleUrls).map(Number)
         return {

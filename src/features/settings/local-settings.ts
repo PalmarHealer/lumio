@@ -252,7 +252,7 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   musicNormalization: 'off',
   videoPrefetch: 1,
   videoCacheGb: 5,
-  videoBitrateMbit: 8,
+  videoBitrateMbit: 0,
   videoDownloadMbit: 8,
   concertLocation: null,
   tasteExclusions: { artists: [], albums: [], tracks: [], playlists: [] },

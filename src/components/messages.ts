@@ -3,6 +3,7 @@ import { defineMessages } from '@/lib/i18n'
 export const shellMessages = defineMessages({
   de: {
     back: 'Zurück',
+    more: 'Mehr',
     home: 'Start',
     watchlist: 'Watchlist',
     downloads: 'Downloads',
@@ -33,6 +34,7 @@ export const shellMessages = defineMessages({
   },
   en: {
     back: 'Back',
+    more: 'More',
     home: 'Home',
     watchlist: 'Watchlist',
     downloads: 'Downloads',

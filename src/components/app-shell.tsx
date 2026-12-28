@@ -26,13 +26,11 @@ import {
   IconSun,
   IconUser,
 } from '@tabler/icons-react'
-import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
-import { useEffect, useRef, useState } from 'react'
+import { IconChevronDown } from '@tabler/icons-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router'
 import { AppBrand } from '@/components/app-switcher'
 import { Link } from '@/components/link'
-import { scrollRowMessages } from '@/components/media/messages'
-import { useDragScroll } from '@/components/media/scroll-row'
 import { shellMessages } from '@/components/messages'
 import { PageTransition } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
@@ -174,91 +172,93 @@ function Nav() {
     ...navLinks.map((link) => ({ key: `plugin:${link.id}`, to: link.href, label: link.label, external: link.external })),
   ]
 
-  const scroll = useRef<HTMLElement>(null)
-  const { canLeft, canRight, page } = useOverflowArrows(scroll, active)
-  const s = useMessages(scrollRowMessages)
-  const fade = `${canLeft ? 'transparent, black 2.5rem' : 'black'}, ${canRight ? 'black calc(100% - 2.5rem), transparent' : 'black'}`
+  // As many entries as fit; the rest go into "More" (no strip to scroll, no arrows). Measured on an invisible copy of
+  // every entry, so the widths are known before deciding.
+  const box = useRef<HTMLDivElement>(null)
+  const ruler = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState(entries.length)
+  const signature = entries.map((entry) => entry.label).join('|')
+  useLayoutEffect(() => {
+    const container = box.current
+    const measure = ruler.current
+    if (!container || !measure) return
+    const update = () => {
+      const widths = [...measure.children].map((child) => (child as HTMLElement).offsetWidth + NAV_GAP)
+      const available = container.clientWidth
+      if (widths.reduce((sum, width) => sum + width, 0) <= available) return setFit(widths.length)
+      let used = 0
+      let count = 0
+      const moreWidth = (container.querySelector<HTMLElement>('[data-nav-more]')?.offsetWidth ?? MORE_WIDTH) + NAV_GAP
+      for (const width of widths) {
+        if (used + width + moreWidth > available) break
+        used += width
+        count++
+      }
+      setFit(count)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    observer.observe(measure)
+    return () => observer.disconnect()
+  }, [signature])
+  const shown = entries.slice(0, fit)
+  const rest = entries.slice(fit)
+  const restActive = rest.some((entry) => entry.key === active)
+  const linkClass = (current: boolean) =>
+    cn(
+      'shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+      current ? 'bg-muted font-medium' : 'text-foreground/70',
+    )
 
   return (
-    // More entries than room: they scroll (dragged with the mouse too), faded at the edge where more is, with arrows.
-    <div className="relative flex min-w-0 items-center">
-      {canLeft && <NavArrow side="left" label={s.back} onClick={() => page(-1)} />}
-      <nav
-        ref={scroll}
-        className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] data-dragging:cursor-grabbing data-dragging:select-none data-dragging:*:pointer-events-none"
-        style={{ maskImage: `linear-gradient(to right, ${fade})`, WebkitMaskImage: `linear-gradient(to right, ${fade})` }}
-      >
-      {entries.map((entry) => (
-        <Link
-          key={entry.key}
-          to={entry.to}
-          {...(entry.external ? { target: '_blank', rel: 'noreferrer noopener' } : {})}
-          aria-current={entry.key === active ? 'page' : undefined}
-          className={cn(
-            'shrink-0 rounded-md px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
-            entry.key === active ? 'bg-muted font-medium' : 'text-foreground/70',
-          )}
-        >
-          {entry.label}
-        </Link>
-      ))}
+    <div ref={box} className="relative flex min-w-0 flex-1 items-center">
+      <div ref={ruler} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 flex gap-1">
+        {entries.map((entry) => (
+          <span key={entry.key} className={cn(linkClass(true), 'inline-block')}>
+            {entry.label}
+          </span>
+        ))}
+      </div>
+      <nav className="flex min-w-0 items-center gap-1">
+        {shown.map((entry) => (
+          <Link
+            key={entry.key}
+            to={entry.to}
+            {...(entry.external ? { target: '_blank', rel: 'noreferrer noopener' } : {})}
+            aria-current={entry.key === active ? 'page' : undefined}
+            className={linkClass(entry.key === active)}
+          >
+            {entry.label}
+          </Link>
+        ))}
+        {rest.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger data-nav-more className={cn(linkClass(restActive), 'flex items-center gap-1')}>
+              {restActive ? rest.find((entry) => entry.key === active)?.label : t.more}
+              <IconChevronDown className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-52">
+              {rest.map((entry) => (
+                <DropdownMenuItem
+                  key={entry.key}
+                  render={<Link to={entry.to} {...(entry.external ? { target: '_blank', rel: 'noreferrer noopener' } : {})} />}
+                  className={entry.key === active ? 'font-medium' : undefined}
+                >
+                  {entry.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </nav>
-      {canRight && <NavArrow side="right" label={s.forward} onClick={() => page(1)} />}
     </div>
   )
 }
 
-/** Whether a scrolling strip has more to either side, paging it, and keeping the active entry in view. */
-function useOverflowArrows(strip: React.RefObject<HTMLElement | null>, active: string | undefined) {
-  const [canLeft, setCanLeft] = useState(false)
-  const [canRight, setCanRight] = useState(false)
-  useDragScroll(strip)
-  useEffect(() => {
-    const element = strip.current
-    if (!element) return
-    const update = () => {
-      setCanLeft(element.scrollLeft > 4)
-      setCanRight(element.scrollLeft + element.clientWidth < element.scrollWidth - 4)
-    }
-    update()
-    element.addEventListener('scroll', update, { passive: true })
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    for (const child of element.children) observer.observe(child)
-    return () => {
-      element.removeEventListener('scroll', update)
-      observer.disconnect()
-    }
-  }, [strip])
-  // The current entry comes into view (a category further along, opened from elsewhere).
-  useEffect(() => {
-    strip.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-  }, [strip, active])
-  const page = (direction: 1 | -1) => {
-    const element = strip.current
-    if (element) element.scrollBy({ left: direction * element.clientWidth * 0.7, behavior: 'smooth' })
-  }
-  return { canLeft, canRight, page }
-}
-
-function NavArrow({ side, label, onClick }: { side: 'left' | 'right'; label: string; onClick: () => void }) {
-  const Icon = side === 'left' ? IconChevronLeft : IconChevronRight
-  return (
-    <button
-      type="button"
-      // The entries stay reachable by Tab (the strip scrolls to them); the arrows are a pointer convenience.
-      tabIndex={-1}
-      aria-label={label}
-      onClick={onClick}
-      className={cn(
-        'absolute z-10 grid size-7 place-items-center rounded-full bg-background/80 text-foreground shadow-sm ring-1 ring-foreground/10 backdrop-blur transition-transform hover:scale-110',
-        side === 'left' ? 'left-0' : 'right-0',
-      )}
-    >
-      <Icon className="size-4" />
-    </button>
-  )
-}
+/** The nav's gap between entries (gap-1) and a guess at "More" before it is drawn. */
+const NAV_GAP = 4
+const MORE_WIDTH = 80
 
 /** Menu entries for administrators only. */
 function AdminMenuItems() {
@@ -379,7 +379,7 @@ function SignedInShell() {
             scrolled && 'opacity-0',
           )}
         />
-        <div className="flex min-w-0 items-center gap-3 md:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3 md:gap-4">
           <div className="contents md:hidden">
             <PhoneLead tabs={tabs} />
           </div>

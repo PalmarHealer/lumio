@@ -114,7 +114,9 @@ function createWindow({ show }) {
   window = new BrowserWindow({
     width: 1400,
     height: 900,
-    minWidth: 380,
+    // Never as narrow as a phone: below 48rem the pages switch to the phone layout (tabs at the bottom), which looks
+    // wrong in a desktop window.
+    minWidth: 768,
     minHeight: 500,
     backgroundColor: '#0a0a0a',
     title: 'Lumio',

@@ -2,7 +2,7 @@ import { PlayMethod } from '@jellyfin/sdk/lib/generated-client/models'
 import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { IconArrowLeft } from '@tabler/icons-react'
 import Hls from 'hls.js'
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Link } from '@/components/link'
 import { FadeImage } from '@/components/media/fade-image'
@@ -39,6 +39,7 @@ import { playerMessages, segmentSkipLabels } from './messages'
 import { initialChoice, usePlayback, useStreamOptions, type PlaybackChoice } from './playback'
 import { reportActivity } from '@/features/social/social'
 import { usePreloadNext } from './preload-next'
+import { carryTracks, matchTracks, type CarriedTracks } from './next-tracks'
 import { useVideoPrefetch } from './use-video-prefetch'
 import { forgetVideo, isVideoCached, isVideoPinned, storedAudio, storedQuality, useVideoStored } from './video-cache'
 import { useOffline } from '@/lib/network'
@@ -120,6 +121,8 @@ function PlayerShell({ id, navigationKey }: { id: string; navigationKey: string 
 /** Set on the way to the next episode from the player: it starts on black, not on the title's picture again. */
 interface ContinuingState {
   continuing?: boolean
+  /** The languages chosen in the episode before (see next-tracks). */
+  tracks?: CarriedTracks
 }
 
 function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivElement | null> }) {
@@ -176,7 +179,17 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
     const target = startAfterIntro(startSeconds, introSegments.data ?? [])
     if (target !== startSeconds) setChoice((current) => ({ ...current, startTicks: secondsToTicks(target) }))
   }
-  const playback = usePlayback(id, isAudio, choice, !!item.data && introResolved)
+  // Coming from the episode before: its audio and subtitle languages are looked up in this one's tracks before the
+  // stream is asked for (unless the URL names tracks).
+  const carried = (location.state as ContinuingState | null)?.tracks
+  const [tracksResolved, setTracksResolved] = useState(!carried || search.has('a') || search.has('s'))
+  if (!tracksResolved && item.data) {
+    setTracksResolved(true)
+    const matched = matchTracks(carried, item.data.MediaStreams ?? item.data.MediaSources?.[0]?.MediaStreams)
+    if (matched.audio !== undefined || matched.subtitle !== undefined)
+      setChoice((current) => ({ ...current, audio: matched.audio ?? current.audio, subtitle: matched.subtitle ?? current.subtitle }))
+  }
+  const playback = usePlayback(id, isAudio, choice, !!item.data && introResolved && tracksResolved)
   // A copy on the device (downloaded or stored ahead): its quality is marked in the menu, and offline it is all there is.
   const offline = useOffline()
   const hasStored = useVideoStored(id)
@@ -239,9 +252,16 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   })
   const autoplayNext = isAudio || (userConfig.data?.Configuration?.EnableNextEpisodeAutoPlay ?? true)
 
+  // The languages chosen here go on to the next episode, as far as Jellyfin's "remember" settings allow.
+  const rememberAudio = userConfig.data?.Configuration?.RememberAudioSelections ?? true
+  const rememberSubtitles = userConfig.data?.Configuration?.RememberSubtitleSelections ?? true
+  const carryOn = useMemo(
+    () => (data && !isAudio ? carryTracks(data.streams, data.audioIndex, activeSubtitle, { audio: rememberAudio, subtitles: rememberSubtitles }) : undefined),
+    [data, isAudio, activeSubtitle, rememberAudio, rememberSubtitles],
+  )
   const playNext = useCallback(() => {
-    if (next?.Id) void navigate(`/play/${next.Id}`, { replace: true, state: { continuing: true } satisfies ContinuingState })
-  }, [next, navigate])
+    if (next?.Id) void navigate(`/play/${next.Id}`, { replace: true, state: { continuing: true, tracks: carryOn } satisfies ContinuingState })
+  }, [next, navigate, carryOn])
   // "Next episode" with a countdown (see UpNext): offered over the credits, or once the episode has ended. Turned away
   // ("watch credits"), it stays away until the credits start again or the episode ends.
   const [upNext, setUpNext] = useState<'credits' | 'ended' | null>(null)
@@ -950,7 +970,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   const outro = segments.data?.find((segment) => segment.kind === 'Outro')
   const endingSoon =
     started && state.duration > 0 && (state.duration - state.currentTime < 90 || (!!outro && state.currentTime >= outro.start - 20))
-  usePreloadNext(next, settings.preloadNextEpisode && !syncActive && endingSoon)
+  usePreloadNext(next, settings.preloadNextEpisode && !syncActive && endingSoon, carryOn)
   // The next episodes are downloaded for later once this one is under way (a minute in).
   // In the language being watched.
   const watchedLanguage = data?.streams.find((stream) => stream.Type === 'Audio' && stream.Index === data.audioIndex)?.Language
@@ -1073,8 +1093,8 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
   }, [api, item.data, hasNext])
 
   const openItem = useCallback(
-    (target: string) => void navigate(`/play/${target}`, { replace: true, state: { continuing: true } satisfies ContinuingState }),
-    [navigate],
+    (target: string) => void navigate(`/play/${target}`, { replace: true, state: { continuing: true, tracks: carryOn } satisfies ContinuingState }),
+    [navigate, carryOn],
   )
   const closeEpisodes = useCallback(() => setEpisodesOpen(false), [])
   // Stays mounted while it slides back out.

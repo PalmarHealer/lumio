@@ -530,7 +530,12 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
         element.pause()
         syncRef.current.ready(positionTicks.current(), wantsPlayingRef.current)
       }
-      const onStall = () => syncRef.current.buffering(positionTicks.current(), !element.paused)
+      // A tab the browser never showed has no media at all until it is shown, so it "waits" as soon as the group plays.
+      // That is no buffering to hold everyone for: the group goes on, and once shown it loads and catches up.
+      const onStall = () => {
+        if (document.visibilityState === 'hidden' && element.readyState === HTMLMediaElement.HAVE_NOTHING) return
+        syncRef.current.buffering(positionTicks.current(), !element.paused)
+      }
       const onResume = () => syncRef.current.ready(positionTicks.current(), true)
       element.addEventListener('canplay', onCanPlay, { once: true })
       element.addEventListener('waiting', onStall)
@@ -543,7 +548,39 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
               if (element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) syncRef.current.ready(positionTicks.current(), wantsPlayingRef.current)
             }, HIDDEN_SYNC_READY_MS)
           : undefined
+      // Shown at last, still without media: it joins the running group like a member that is just loading. It loads at
+      // the group's position (not where it was told to start long ago) and asks the group to wait; canplay above then
+      // tells it ready, and everyone goes on together.
+      const onShown = () => {
+        if (document.visibilityState !== 'visible' || element.readyState !== HTMLMediaElement.HAVE_NOTHING) return
+        document.removeEventListener('visibilitychange', onShown)
+        const target = syncRef.current.groupPosition()
+        syncRef.current.buffering(target ?? positionTicks.current(), true)
+        if (target !== null) {
+          gate.seeked(target, true)
+          if (data.transcoded && !data.hls) {
+            // A progressive transcode starts where it is asked for: a new one from the group's position.
+            setChoice((current) => ({ ...current, startTicks: target }))
+            return
+          }
+          if (hls) {
+            hls.stopLoad()
+            hls.startLoad(ticksToSeconds(target))
+          }
+          // Also once the stream knows its length (hls.js would otherwise still begin at its original start).
+          element.currentTime = ticksToSeconds(target)
+          element.addEventListener(
+            'loadedmetadata',
+            () => {
+              if (Math.abs(element.currentTime - ticksToSeconds(target)) > 2) element.currentTime = ticksToSeconds(target)
+            },
+            { once: true },
+          )
+        }
+      }
+      if (document.visibilityState === 'hidden') document.addEventListener('visibilitychange', onShown)
       removeSyncListeners = () => {
+        document.removeEventListener('visibilitychange', onShown)
         window.clearTimeout(hiddenReady)
         element.removeEventListener('canplay', onCanPlay)
         element.removeEventListener('waiting', onStall)
@@ -1106,6 +1143,7 @@ function Player({ id, shell }: { id: string; shell: React.RefObject<HTMLDivEleme
       getPositionTicks: () => positionTicks.current(),
       setPlaybackRate: (rate) => void (el.playbackRate = rate),
       isPaused: () => el.paused,
+      isLoading: () => el.seeking || el.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
     })
   }, [registerPlayer, seekLocal, progressiveTranscode, goBack, playNext, setVolume, toggleMute])
 

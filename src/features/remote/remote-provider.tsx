@@ -46,6 +46,11 @@ export interface PlayerController {
   /** For SyncPlay's speed correction; 1 = normal. */
   setPlaybackRate: (rate: number) => void
   isPaused: () => boolean
+  /**
+   * The position can't play yet (nothing loaded, as in a tab the browser hasn't shown, or still loading after a jump):
+   * a correction now would only queue jumps or start the loading over.
+   */
+  isLoading?: () => boolean
 }
 
 /** The device Lumio is currently remote-controlling ("Abspielen auf"). */
@@ -62,6 +67,8 @@ export interface SyncRequests {
   /** Tells the group this client is ready at `ticks`; `isPlaying` is what the client intends to do next. */
   ready: (ticks: number, isPlaying: boolean) => void
   buffering: (ticks: number, isPlaying: boolean) => void
+  /** Where the group's playback should be by now, while it plays (null otherwise). */
+  groupPosition: () => number | null
 }
 
 interface RemoteContextValue {
@@ -171,7 +178,11 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
 
   const syncRequests = useMemo<SyncRequests>(() => {
     const noop = () => undefined
-    if (!api) return { pause: noop, unpause: noop, seek: noop, setQueue: async () => undefined, ready: noop, buffering: noop }
+    const groupPosition = () => {
+      const reference = groupReference.current
+      return reference ? reference.positionTicks + (serverNow() - reference.serverTime) * 10_000 : null
+    }
+    if (!api) return { pause: noop, unpause: noop, seek: noop, setQueue: async () => undefined, ready: noop, buffering: noop, groupPosition }
     const sync = getSyncPlayApi(api)
     const stamp = () => new Date(serverNow()).toISOString()
     const swallow = (promise: Promise<unknown>) => void promise.catch(() => undefined)
@@ -186,6 +197,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
         swallow(sync.syncPlayReady({ readyRequestDto: { When: stamp(), PositionTicks: ticks, IsPlaying: isPlaying, PlaylistItemId: queue?.playlistItemId } })),
       buffering: (ticks, isPlaying) =>
         swallow(sync.syncPlayBuffering({ bufferRequestDto: { When: stamp(), PositionTicks: ticks, IsPlaying: isPlaying, PlaylistItemId: queue?.playlistItemId } })),
+      groupPosition,
     }
   }, [api, queue, serverNow])
 
@@ -202,7 +214,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
   const correctDrift = useEffectEvent(() => {
     const reference = groupReference.current
     const controller = player.current
-    if (!reference || !controller || !session || controller.isPaused() || speedCorrecting.current) return
+    if (!reference || !controller || !session || controller.isPaused() || controller.isLoading?.() || speedCorrecting.current) return
     const settings = readLocalSettings(session.userId).syncPlay
     if (!settings.correction) return
     const expected = reference.positionTicks + (serverNow() - reference.serverTime) * 10_000

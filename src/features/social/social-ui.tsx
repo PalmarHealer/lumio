@@ -7,6 +7,7 @@ import { ProfileAvatar } from '@/features/listen/profile-page'
 import { defineMessages, getLocaleTag, useLocale, useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useFriendActivity, type SocialActivity } from './social'
+import { profileHref } from '@/lib/app-mode'
 
 const messages = defineMessages({
   de: {
@@ -112,7 +113,7 @@ export function FriendActivityButton() {
           {list.length === 0 && <p className="px-2 py-4 text-sm text-muted-foreground">{t.empty}</p>}
           {list.map(({ user, activity: entry }) =>
             entry ? (
-              <Link key={user.id} to={`/listen/user/${user.id}`} className="flex items-start gap-3 rounded-md p-2 transition-colors hover:bg-muted">
+              <Link key={user.id} to={profileHref(user.id)} className="flex items-start gap-3 rounded-md p-2 transition-colors hover:bg-muted">
                 <ProfileAvatar userId={user.id} name={user.name} tag={user.imageTag} className="size-10 text-sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{user.name}</span>

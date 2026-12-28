@@ -25,6 +25,7 @@ import { ListenLibraryPage } from '@/features/listen/library-page'
 import { PlatformPage } from '@/features/listen/platform-page'
 import { EpisodePage, PodcastPage, PodcastsPage, SavedEpisodesPage } from '@/features/listen/podcast-pages'
 import { FollowListPage, ProfilePage as ListenProfilePage } from '@/features/listen/profile-page'
+import { WatchProfilePage } from '@/features/social/watch-profile-page'
 import { ListenShell } from '@/features/listen/listen-shell'
 import { MusicPlayerHost } from '@/features/listen/player/music-host'
 import { MixerHost } from '@/features/listen/mixer/mixer-host'
@@ -156,6 +157,10 @@ const router = createBrowserRouter(
         <Route path="person/:id" element={<PersonPage />} />
         <Route path="reviews" element={<ReviewsPage />} />
         <Route path="reviews/user/:id" element={<UserReviewsPage />} />
+        {/* People: the same profiles and follows as in Listen, with Watch's side (reviews, activity). */}
+        <Route path="user/:id" element={<WatchProfilePage />} />
+        <Route path="user/:id/following" element={<FollowListPage kind="following" />} />
+        <Route path="user/:id/followers" element={<FollowListPage kind="followers" />} />
         {/* Films and series outside the library (TMDb), to review them. */}
         <Route path="title/:kind/:id" element={<TitlePage />} />
         {settingsRoutes()}

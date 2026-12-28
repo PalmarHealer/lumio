@@ -65,7 +65,7 @@ import { markAppReady } from '@/lib/boot'
 import { inJellyfinApp, openAppSettings, openServerSelection } from '@/lib/native-app'
 import { useAppPromoted } from '@/components/app-promo'
 import { setAppDownloadOpen } from '@/lib/apps'
-import { inMode, isLaunchAtRoot, lastMode, modeHome, rememberMode, rememberPath, useAppMode } from '@/lib/app-mode'
+import { inMode, isLaunchAtRoot, lastMode, modeHome, rememberMode, rememberPath, useAppMode, profileHref } from '@/lib/app-mode'
 import { useTheme, useThemePreference, type ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { videoCacheAvailable } from '@/features/player/video-cache'
@@ -455,7 +455,7 @@ export function HeaderActions({ search = true }: { search?: boolean }) {
             <DropdownMenuSeparator />
             {/* Listen has public profiles (playlists, follows); Watch doesn't. */}
             {mode === 'listen' && (
-              <DropdownMenuItem render={<Link to={`/listen/user/${session.userId}`} />}>
+              <DropdownMenuItem render={<Link to={profileHref(session.userId)} />}>
                 <IconUser /> {t.profile}
               </DropdownMenuItem>
             )}

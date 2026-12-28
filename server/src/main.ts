@@ -1990,6 +1990,16 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return send(response, 200, reviewsFor(me.id, store.reviewsOf(owner, owner === me.id)))
   }
 
+  // GET /people/search?q=: people on this server whose name holds the words (for finding someone to follow, in either
+  // app); the ones the user follows first. Names and pictures are what any profile shows anyway.
+  if (path === '/people/search' && request.method === 'GET') {
+    const words = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    if (!words.length) return send(response, 200, [])
+    const found = store.allPeople().filter((person) => person.id !== me.id && words.every((word) => person.name.toLowerCase().includes(word)))
+    const rank = (id: string) => (store.follows(me.id, id) ? 0 : 1)
+    return send(response, 200, found.sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)).slice(0, 10))
+  }
+
   // GET /recommendations/people: whom the user may recommend something to (their settings decide), friends first.
   if (path === '/recommendations/people' && request.method === 'GET') {
     const people = store.allPeople().filter((person) => mayRecommendTo(me.id, person.id))

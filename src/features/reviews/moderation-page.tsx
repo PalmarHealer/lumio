@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { moderationMessages, reviewMessages } from './messages'
 import { ReviewText, Score } from './review-ui'
 import { reviewHref, useModerate, useModerationReviews, type ModerationFilter, type Review } from './reviews'
+import { profileHref } from '@/lib/app-mode'
 
 /**
  * Moderating reviews (administrators). Only ever taking away: blacking out stretches of the author's own text (the
@@ -83,7 +84,7 @@ function ModerationRow({ review, onRedact }: { review: Review; onRedact: () => v
     <div className={cn('space-y-2 p-3', review.removed && 'opacity-70')}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <ProfileAvatar userId={review.user.id} name={review.user.name} tag={review.user.imageTag} className="size-6 text-[0.6rem]" />
-        <Link to={`/listen/user/${review.user.id}`} className="font-medium hover:underline">
+        <Link to={profileHref(review.user.id)} className="font-medium hover:underline">
           {review.user.name}
         </Link>
         <span className="text-muted-foreground">·</span>

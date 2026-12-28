@@ -1,3 +1,4 @@
+import { profileHref } from '@/lib/app-mode'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { BaseItemKind, ItemFields } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
@@ -449,7 +450,7 @@ export function UserReviewsPage() {
   return (
     <div className="space-y-6 px-4 pb-12 pt-24 sm:px-8">
       <h1 className="text-3xl font-semibold tracking-tight">
-        <Link to={`/listen/user/${id}`} className="hover:underline">
+        <Link to={profileHref(id ?? '')} className="hover:underline">
           {t.theirReviews(name)}
         </Link>
       </h1>

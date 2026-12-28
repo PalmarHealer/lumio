@@ -17,7 +17,9 @@ import { portraitImageUrl } from '@/lib/images'
 import { artistHref } from '@/features/listen/credits'
 import { TrackArtists } from '@/features/listen/track-artists'
 import { artistsOf, itemHref, SQUARE_TYPES } from '@/lib/item-links'
-import { inMode, useAppMode } from '@/lib/app-mode'
+import { inMode, profileHref, useAppMode } from '@/lib/app-mode'
+import { pictureUrl } from '@/features/listen/profile-page'
+import { usePeopleSearch } from '@/features/social/people-search'
 import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useLyricsSearch } from './lyrics-query'
@@ -32,6 +34,7 @@ const MAX_RESULTS = 8
 
 /** Podcasts shown in the short list, after the library's results. */
 const MAX_PODCASTS = 3
+const MAX_PEOPLE = 3
 /** Songs found by their lyrics in the short list, after the library's results (as in Spotify). */
 const MAX_LYRICS = 3
 
@@ -92,6 +95,8 @@ export function HeaderSearch({ persistent = false }: { persistent?: boolean }) {
   const results = useSearch(listing ? term : '', mode)
   const podcasts = usePodcastSearch(listing && mode === 'listen' ? term : '')
   const lyrics = useLyricsSearch(listing && mode === 'listen' ? term : '')
+  // People on the server (to look at their profile and follow them), in both apps.
+  const people = usePeopleSearch(listing ? term : '')
   // Already best first for this user (name match plus what they play and like, see search/rank.ts).
   const found = (results.data ?? []).slice(0, MAX_RESULTS)
   // Then songs whose lyrics have the term (those found by name already aren't repeated). Kept for the term they were
@@ -118,6 +123,16 @@ export function HeaderSearch({ persistent = false }: { persistent?: boolean }) {
         .join(' · '),
       image: portraitImageUrl(api, item, { fillHeight: 120 }),
       shape: item.Type === 'MusicArtist' ? ('round' as const) : SQUARE_TYPES.has(item.Type ?? '') || item.Type === 'Playlist' ? ('square' as const) : ('poster' as const),
+    })),
+    ...(people.data ?? []).slice(0, MAX_PEOPLE).map((person) => ({
+      // A person isn't a library item; the type keeps them out of playing and the item menus.
+      target: { kind: 'item' as const, id: person.id, type: 'LumioUser' },
+      key: `user:${person.id}`,
+      href: profileHref(person.id, mode),
+      title: person.name,
+      meta: t.profile,
+      image: pictureUrl(api.basePath, person.id, 120, person.imageTag),
+      shape: 'round' as const,
     })),
     ...(podcasts.data ?? []).slice(0, MAX_PODCASTS).map((podcast) => ({
       target: { kind: 'podcast' as const, id: podcast.id },

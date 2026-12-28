@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { ProfileAvatar } from '@/features/listen/profile-page'
 import { useIsAdmin } from './use-admin-config'
 import { WishlistSection } from './wishlist-section'
+import { profileHref } from '@/lib/app-mode'
 
 const messages = defineMessages({
   de: {
@@ -575,7 +576,7 @@ export function StatsPage() {
                     <ProfileAvatar userId={row.id} name={row.name} className="size-9 text-xs" />
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-baseline justify-between gap-3">
-                        <Link to={`/listen/user/${row.id}`} className="truncate font-medium hover:underline">
+                        <Link to={profileHref(row.id)} className="truncate font-medium hover:underline">
                           {row.name}
                         </Link>
                         <span className="shrink-0 text-sm font-semibold tabular-nums">{measure === 'time' ? duration(row.seconds) : number.format(row.count)}</span>

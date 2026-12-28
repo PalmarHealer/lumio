@@ -58,3 +58,10 @@ export function rememberPath(mode: AppMode, path: string) {
 }
 
 export const resumePath = (mode: AppMode) => lastPath.get(mode) ?? modeHome(mode)
+
+/**
+ * Someone's profile in the app being used: Listen's (playlists, artists) or Watch's (reviews, activity). Both show the
+ * same person and the same follows. Read from the address at render time, which changes with every page anyway.
+ */
+export const profileHref = (userId: string, mode: AppMode = typeof window === 'undefined' ? 'watch' : modeOf(window.location.pathname)) =>
+  mode === 'listen' ? `/listen/user/${userId}` : `/user/${userId}`

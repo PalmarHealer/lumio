@@ -25,7 +25,7 @@ import { usePluginRegistry } from '@/features/admin/plugins'
 import { ConnectDeviceDialog } from '@/features/auth/connect-device-dialog'
 import { useAuthedSession } from '@/features/auth/session'
 import { useLocalSettings } from '@/features/settings/local-settings'
-import { APP_MODES, inMode, modeHome, useAppMode } from '@/lib/app-mode'
+import { APP_MODES, inMode, modeHome, useAppMode, profileHref } from '@/lib/app-mode'
 import { useMessages } from '@/lib/i18n'
 import { inJellyfinApp, openAppSettings, openServerSelection } from '@/lib/native-app'
 import { useAppPromoted } from '@/components/app-promo'
@@ -67,7 +67,7 @@ export function ProfileDrawer() {
               <SheetTitle className="truncate text-lg">{session.userName}</SheetTitle>
               {/* Listen has public profiles (playlists, follows); Watch doesn't. */}
               {mode === 'listen' && (
-                <Link to={`/listen/user/${session.userId}`} className="text-sm text-muted-foreground">
+                <Link to={profileHref(session.userId)} className="text-sm text-muted-foreground">
                   {t.viewProfile}
                 </Link>
               )}

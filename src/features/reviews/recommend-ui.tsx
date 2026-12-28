@@ -24,6 +24,7 @@ import {
   type Recommendation,
 } from './recommendations'
 import { reviewHref, reviewPoster, type ReviewTarget } from './reviews'
+import { profileHref } from '@/lib/app-mode'
 
 /** The "Recommend" button of a title's page, with its dialog. */
 export function RecommendButton({ target, className }: { target: ReviewTarget; className?: string }) {
@@ -193,7 +194,7 @@ export function RecommendedBy({ media, className }: { media: string | null; clas
           {/* With one recommendation the name is already in the heading. */}
           {received.length > 1 && (
             <>
-              <Link to={`/listen/user/${entry.from.id}`} className="font-medium text-foreground hover:underline">
+              <Link to={profileHref(entry.from.id)} className="font-medium text-foreground hover:underline">
                 {entry.from.name}
               </Link>
               :{' '}

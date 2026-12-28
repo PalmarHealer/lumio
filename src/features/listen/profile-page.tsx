@@ -23,6 +23,7 @@ import { useSocialFollow, useSocialMe, useSocialProfile, type SocialPerson } fro
 import { ActivityLine } from '@/features/social/social-ui'
 import { useListeningStats, useProfile, useProfilePlaylists } from './profiles'
 import { ImageCropDialog } from '@/components/image-crop-dialog'
+import { profileHref } from '@/lib/app-mode'
 
 const messages = defineMessages({
   de: {
@@ -120,7 +121,7 @@ const messages = defineMessages({
 })
 
 /** A user's picture URL; the tag (when known) makes a new picture show at once instead of the cached old one. */
-const pictureUrl = (basePath: string, userId: string, size: number, tag?: string | null) =>
+export const pictureUrl = (basePath: string, userId: string, size: number, tag?: string | null) =>
   `${basePath}/Users/${userId}/Images/Primary?fillHeight=${size}&quality=90${tag ? `&tag=${tag}` : ''}`
 
 /** A user's picture, or their initials on their colour. */
@@ -218,7 +219,7 @@ export function ProfilePage() {
                 showPlaylists ? <span key="playlists">{t.publicPlaylists(publicPlaylists.length)}</span> : null,
                 social ? (
                   social.followers ? (
-                    <Link key="followers" to={`/listen/user/${userId}/followers`} className="hover:underline">
+                    <Link key="followers" to={`${profileHref(userId)}/followers`} className="hover:underline">
                       {t.followerCount(social.followerCount)}
                     </Link>
                   ) : (
@@ -227,7 +228,7 @@ export function ProfilePage() {
                 ) : null,
                 own || social ? (
                   own || social?.following ? (
-                    <Link key="following" to={`/listen/user/${userId}/following`} className="hover:underline">
+                    <Link key="following" to={`${profileHref(userId)}/following`} className="hover:underline">
                       {t.followingCount(own ? followedIds.length + (artists.data?.length ?? 0) : (social?.followingCount ?? 0))}
                     </Link>
                   ) : (
@@ -309,7 +310,7 @@ export function ProfilePage() {
             <CardRow
               title={t.followersRow}
               action={
-                <Link to={`/listen/user/${userId}/followers`} className="text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline">
+                <Link to={`${profileHref(userId)}/followers`} className="text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline">
                   {t.showAll}
                 </Link>
               }
@@ -323,7 +324,7 @@ export function ProfilePage() {
             <CardRow
               title={t.followingRow}
               action={
-                <Link to={`/listen/user/${userId}/following`} className="text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline">
+                <Link to={`${profileHref(userId)}/following`} className="text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline">
                   {t.showAll}
                 </Link>
               }
@@ -464,7 +465,7 @@ export function ProfileCard({ userId, name, imageTag, className }: { userId: str
   const profile = useProfile(name ? undefined : userId)
   const shown = name ?? profile.data?.Name ?? t.unknown
   return (
-    <Link to={`/listen/user/${userId}`} className={cn('w-44 shrink-0 rounded-lg p-3 transition-colors duration-300 hover:bg-foreground/[0.07]', className)}>
+    <Link to={profileHref(userId)} className={cn('w-44 shrink-0 rounded-lg p-3 transition-colors duration-300 hover:bg-foreground/[0.07]', className)}>
       <ProfileAvatar userId={userId} name={shown} tag={imageTag ?? profile.data?.PrimaryImageTag} className="aspect-square w-full text-4xl shadow-lg shadow-black/40" />
       <p className="mt-3 truncate text-sm font-semibold">{shown}</p>
       <p className="mt-0.5 text-sm text-muted-foreground">{t.profile}</p>

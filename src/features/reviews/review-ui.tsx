@@ -12,6 +12,7 @@ import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { reviewMessages } from './messages'
 import { REVIEW_TEXT_LIMIT, reviewHref, reviewPoster, useDeleteReviews, useSaveReview, type Review, type ReviewTarget } from './reviews'
+import { profileHref } from '@/lib/app-mode'
 
 // ---- score ----
 
@@ -164,7 +165,7 @@ export function ReviewCard({ review, own, showTitle, onEdit, className }: { revi
           {poster && <img src={poster} alt="" loading="lazy" className="size-full object-cover" onError={(event) => (event.currentTarget.style.visibility = 'hidden')} />}
         </Link>
       ) : (
-        <Link to={`/listen/user/${review.user.id}`} className="shrink-0">
+        <Link to={profileHref(review.user.id)} className="shrink-0">
           <ProfileAvatar userId={review.user.id} name={review.user.name} tag={review.user.imageTag} className="size-9 text-xs" />
         </Link>
       )}
@@ -176,7 +177,7 @@ export function ReviewCard({ review, own, showTitle, onEdit, className }: { revi
               {review.year && <span className="font-normal text-muted-foreground"> ({review.year})</span>}
             </Link>
           ) : (
-            <Link to={`/listen/user/${review.user.id}`} className="truncate font-medium hover:underline">
+            <Link to={profileHref(review.user.id)} className="truncate font-medium hover:underline">
               {review.user.name}
             </Link>
           )}
@@ -186,7 +187,7 @@ export function ReviewCard({ review, own, showTitle, onEdit, className }: { revi
             {review.updated - review.created > 60_000 && ` · ${t.edited}`}
           </span>
           {showTitle && !own && (
-            <Link to={`/listen/user/${review.user.id}`} className="text-xs text-muted-foreground hover:underline">
+            <Link to={profileHref(review.user.id)} className="text-xs text-muted-foreground hover:underline">
               · {review.user.name}
             </Link>
           )}

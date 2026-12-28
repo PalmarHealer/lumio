@@ -1,3 +1,4 @@
+import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { IconHistory } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
@@ -9,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuthedSession } from '@/features/auth/session'
 import { useHistory, useHistorySearch } from '@/features/items/queries'
 import { episodePath } from '@/features/listen/podcasts'
+import { TrackContextMenu, TrackMenu } from '@/features/listen/track-menu'
 import { lumioGet } from '@/features/social/social'
 import { getLocaleTag, useLocale, useMessages } from '@/lib/i18n'
 import { useAppMode } from '@/lib/app-mode'
@@ -38,6 +40,8 @@ interface Row {
   title: string
   subtitle?: string | number | null
   playedAt?: Date
+  /** A song: it gets the song's menu ("…" and right click), as in every other list of songs. */
+  track?: BaseItemDto
 }
 
 interface Group {
@@ -117,6 +121,7 @@ export function HistoryPage() {
             ? `S${item.ParentIndexNumber} · E${item.IndexNumber} — ${item.Name}`
             : item.ProductionYear,
         playedAt: item.UserData?.LastPlayedDate ? new Date(item.UserData.LastPlayedDate) : undefined,
+        track: listen && item.Type === 'Audio' ? item : undefined,
       }
     })
     if (!listen) return fromJellyfin
@@ -192,22 +197,26 @@ export function HistoryPage() {
         <section key={group.key} className="space-y-2">
           <h2 className="text-sm font-medium text-muted-foreground">{group.label}</h2>
           <ul className="grid grid-cols-1 gap-1">
-            {group.entries.map(({ key, href, image, title, subtitle, playedAt }) => {
+            {group.entries.map(({ key, href, image, title, subtitle, playedAt, track }) => {
+              const link = (
+                <Link
+                  to={href}
+                  className="flex min-w-0 flex-1 items-center gap-4 rounded-lg p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className={cn('shrink-0 overflow-hidden rounded-md bg-muted', listen ? 'size-14' : 'aspect-video w-32 sm:w-40')}>
+                    {image && <FadeImage src={image} alt="" loading="lazy" className="size-full object-cover" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{title}</p>
+                    <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
+                  </div>
+                  {playedAt && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t.time(timeFormat.format(playedAt))}</span>}
+                </Link>
+              )
               return (
-                <li key={key}>
-                  <Link
-                    to={href}
-                    className="flex items-center gap-4 rounded-lg p-2 outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <div className={cn('shrink-0 overflow-hidden rounded-md bg-muted', listen ? 'size-14' : 'aspect-video w-32 sm:w-40')}>
-                      {image && <FadeImage src={image} alt="" loading="lazy" className="size-full object-cover" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{title}</p>
-                      <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
-                    </div>
-                    {playedAt && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t.time(timeFormat.format(playedAt))}</span>}
-                  </Link>
+                <li key={key} className={cn('group/track flex items-center gap-1 rounded-lg transition hover:bg-muted', track && 'pr-2')}>
+                  {track ? <TrackContextMenu track={track}>{link}</TrackContextMenu> : link}
+                  {track && <TrackMenu track={track} />}
                 </li>
               )
             })}

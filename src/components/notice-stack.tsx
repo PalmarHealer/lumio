@@ -34,7 +34,7 @@ export function NoticeStack() {
     <div
       ref={setHost}
       className={cn(
-        'pointer-events-none fixed inset-x-4 z-[60] mx-auto flex max-w-lg flex-col-reverse gap-3 empty:hidden',
+        'pointer-events-none fixed inset-x-4 z-[45] mx-auto flex max-w-lg flex-col-reverse gap-3 empty:hidden',
         listen ? 'bottom-[max(6.5rem,calc(var(--bottom-inset)+1rem))]' : 'bottom-[max(1.5rem,calc(var(--bottom-inset)+1rem))]',
       )}
     />

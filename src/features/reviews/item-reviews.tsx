@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useMessages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { reviewMessages } from './messages'
+import { RecommendDialog } from './recommend-ui'
 import { ReviewCard, ReviewDialog, Score } from './review-ui'
 import { averageRating, scoreText, useMediaReviews, type Media, type ReviewTarget } from './reviews'
 
@@ -82,5 +83,36 @@ export function LumioRatingBadge({ media }: { media: Media | null }) {
       </span>
       <span className="text-muted-foreground">({average.count})</span>
     </a>
+  )
+}
+
+/** From this rating on (of 10), saving it offers to recommend the title to people. */
+const RECOMMEND_FROM = 8
+
+/**
+ * "Rate" among a title's big buttons (the user's own score once rated; it opens the same dialog to change it). A good
+ * rating goes on to recommending it; recommending stays its own button too, without rating.
+ */
+export function RateButton({ target }: { target: ReviewTarget }) {
+  const t = useMessages(reviewMessages)
+  const reviews = useMediaReviews(target.media)
+  const [editing, setEditing] = useState(false)
+  const [recommending, setRecommending] = useState(false)
+  if (reviews.isError) return null
+  const own = reviews.data?.own ?? null
+  return (
+    <>
+      <Button size="lg" variant="outline" aria-pressed={!!own} disabled={!reviews.data} onClick={() => setEditing(true)}>
+        <IconStar className={own?.rating != null ? scoreText(own.rating) : undefined} /> {own?.rating != null ? `${own.rating}/10` : own ? t.yourReview : t.rate}
+      </Button>
+      <ReviewDialog
+        target={target}
+        review={own}
+        open={editing}
+        onOpenChange={setEditing}
+        onSaved={(rating) => rating != null && rating >= RECOMMEND_FROM && setRecommending(true)}
+      />
+      <RecommendDialog target={target} open={recommending} onOpenChange={setRecommending} />
+    </>
   )
 }

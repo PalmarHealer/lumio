@@ -207,7 +207,20 @@ export function ReviewCard({ review, own, showTitle, onEdit, className }: { revi
 // ---- writing ----
 
 /** Writing or changing the user's review of a title, in a dialog. */
-export function ReviewDialog({ target, review, open, onOpenChange }: { target: ReviewTarget; review: Review | null | undefined; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ReviewDialog({
+  target,
+  review,
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  target: ReviewTarget
+  review: Review | null | undefined
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** After saving, with the rating given (e.g. to offer recommending the title). */
+  onSaved?: (rating: number | null) => void
+}) {
   const t = useMessages(reviewMessages)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -220,13 +233,23 @@ export function ReviewDialog({ target, review, open, onOpenChange }: { target: R
           </DialogDescription>
         </DialogHeader>
         {/* A fresh form each time it opens. */}
-        {open && <ReviewForm target={target} review={review} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <ReviewForm
+            target={target}
+            review={review}
+            onDone={(rating) => {
+              onOpenChange(false)
+              if (rating !== undefined) onSaved?.(rating)
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ReviewForm({ target, review, onDone }: { target: ReviewTarget; review: Review | null | undefined; onDone: () => void }) {
+/** `onDone` gets the saved rating, or nothing when closed without saving (or after deleting). */
+function ReviewForm({ target, review, onDone }: { target: ReviewTarget; review: Review | null | undefined; onDone: (rating?: number | null) => void }) {
   const t = useMessages(reviewMessages)
   const [rating, setRating] = useState<number | null>(review?.rating ?? null)
   const [text, setText] = useState(review?.text ?? '')
@@ -243,7 +266,7 @@ function ReviewForm({ target, review, onDone }: { target: ReviewTarget; review: 
       {
         onSuccess: () => {
           toast.success(t.saved)
-          onDone()
+          onDone(rating)
         },
         onError: () => toast.error(t.saveFailed),
       },
@@ -317,7 +340,7 @@ function ReviewForm({ target, review, onDone }: { target: ReviewTarget; review: 
               <IconTrash /> {t.delete}
             </Button>
           ))}
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button type="button" variant="outline" onClick={() => onDone()}>
           {t.cancel}
         </Button>
         <Button type="submit" disabled={empty || save.isPending} title={empty ? t.needsSomething : undefined}>

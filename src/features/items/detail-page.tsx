@@ -31,7 +31,7 @@ import { useEpisodes, useItem, useItemContents, useOtherVersions, useSeasons, us
 import { useUserViews } from '@/features/home/queries'
 import { PlaylistOwnerBar } from './playlist-owner-bar'
 import { usePlaylistAccessInfo } from './video-playlists'
-import { ItemReviews, LumioRatingBadge } from '@/features/reviews/item-reviews'
+import { ItemReviews, LumioRatingBadge, RateButton } from '@/features/reviews/item-reviews'
 import { mediaOf, targetOf } from '@/features/reviews/reviews'
 import { RecommendButton, RecommendedBy } from '@/features/reviews/recommend-ui'
 import { MediaAdminMenu } from '@/features/admin/media-admin'
@@ -125,6 +125,7 @@ export function DetailPage() {
             {item.Type === 'Movie' && <MovieDownloadButton movie={item} />}
             {WATCHLIST_TYPES.has(item.Type ?? '') && <WatchlistButton item={item} />}
             {PLAYED_TYPES.has(item.Type ?? '') && <PlayedButton item={item} />}
+            <RateAction item={item} />
             <RecommendAction item={item} />
             <PluginSlot name="item:actions" context={{ item }} className="contents" />
             {/* Administrators: images, identify, refresh metadata. */}
@@ -152,6 +153,12 @@ export function DetailPage() {
       </div>
     </div>
   )
+}
+
+/** Rating the film or series (a good rating offers recommending it). */
+function RateAction({ item }: { item: BaseItemDto }) {
+  const target = targetOf(item)
+  return target ? <RateButton target={target} /> : null
 }
 
 /** Recommending the film or series to people. */

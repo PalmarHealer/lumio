@@ -377,6 +377,12 @@ export function useToastsWanted(): boolean {
   return useSyncExternalStore(subscribe, () => (userId ? read(userId).toasts : true))
 }
 
+/** The settings for parts that also run signed out (they get null then, instead of failing). */
+export function useSettingsIfSignedIn(): LocalSettings | null {
+  const userId = useSession().session?.userId
+  return useSyncExternalStore(subscribe, () => (userId ? read(userId) : null))
+}
+
 export function useLocalSettings() {
   const { session } = useAuthedSession()
   const userId = session.userId

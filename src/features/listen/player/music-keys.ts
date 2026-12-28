@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useLocalSettings } from '@/features/settings/local-settings'
+import { useSettingsIfSignedIn } from '@/features/settings/local-settings'
 import { music, useMusic } from './music-player'
 
 /**
@@ -8,9 +8,10 @@ import { music, useMusic } from './music-player'
  * player, Wrapped, the transition editor) keep Space.
  */
 export function useMusicKeys() {
-  const { settings } = useLocalSettings()
+  // Mounted signed out too (the music host): no shortcut then.
+  const settings = useSettingsIfSignedIn()
   const { index } = useMusic()
-  const active = settings.keyboardShortcuts && index >= 0
+  const active = !!settings?.keyboardShortcuts && index >= 0
   useEffect(() => {
     if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {

@@ -4,7 +4,7 @@ import { useLocation } from 'react-router'
 import { NoticeCard } from '@/components/notice-stack'
 import { Button } from '@/components/ui/button'
 import { useItem } from '@/features/items/queries'
-import { useLocalSettings } from '@/features/settings/local-settings'
+import { useLocalSettings, useSettingsIfSignedIn } from '@/features/settings/local-settings'
 import { defineMessages, useMessages } from '@/lib/i18n'
 import { RecommendDialog } from './recommend-ui'
 import { ReviewDialog } from './review-ui'
@@ -74,8 +74,9 @@ export function RatingPrompt() {
     () => pending,
   )
   const { pathname } = useLocation()
-  const { settings } = useLocalSettings()
-  if (!titleId || !settings.askToRate || pathname.startsWith('/play/')) return null
+  // Mounted signed out too: nothing to ask then.
+  const settings = useSettingsIfSignedIn()
+  if (!titleId || !settings?.askToRate || pathname.startsWith('/play/')) return null
   return <Prompt key={titleId} titleId={titleId} />
 }
 

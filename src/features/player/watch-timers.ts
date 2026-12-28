@@ -64,10 +64,36 @@ let watchedSeconds = 0
 let lastWatchedAt = 0
 
 /**
+ * Someone who touches Lumio is awake: moving the mouse, a click or tap, a key (starting an episode themselves, changing
+ * a setting while watching) starts the count over. An episode that starts by itself doesn't, nor does the browser's own
+ * "mouse moved" after a layout change under a resting pointer (it moves by nothing).
+ */
+function listenForPresence() {
+  if (listening || typeof window === 'undefined') return
+  listening = true
+  const present = () => {
+    watchedSeconds = 0
+  }
+  window.addEventListener('pointerdown', present, { capture: true, passive: true })
+  window.addEventListener('keydown', present, { capture: true, passive: true })
+  window.addEventListener('wheel', present, { capture: true, passive: true })
+  window.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerType === 'mouse' && (event.movementX || event.movementY)) present()
+    },
+    { capture: true, passive: true },
+  )
+}
+let listening = false
+
+/**
  * Counts seconds really watched (the player hands in each step while playing) and tells when `limitMinutes` of them
- * have come together without a break in between; the count then starts over. 0 switches the reminder off.
+ * have come together without a break in between or anyone touching Lumio; the count then starts over. 0 switches the
+ * reminder off.
  */
 export function noteWatched(seconds: number, limitMinutes: number) {
+  listenForPresence()
   const now = Date.now()
   if (now - lastWatchedAt > BREAK_RESETS_AFTER_MS) watchedSeconds = 0
   lastWatchedAt = now

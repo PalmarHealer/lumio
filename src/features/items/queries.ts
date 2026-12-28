@@ -735,7 +735,8 @@ export function useSearch(term: string, mode: AppMode = 'watch') {
     searchTerm: term,
     recursive: true,
     includeItemTypes: SEARCH_TYPES[mode],
-    fields: [ItemFields.PrimaryImageAspectRatio],
+    // ChildCount: an album's number of songs (a single's album isn't listed next to its song, see below).
+    fields: [ItemFields.PrimaryImageAspectRatio, ItemFields.ChildCount],
     enableTotalRecordCount: false,
   }
   const search = useQuery({
@@ -776,6 +777,10 @@ export function useSearch(term: string, mode: AppMode = 'watch') {
     if (!search.data) return undefined
     const unique = new Map<string, BaseItemDto>()
     for (const item of [...search.data, ...(extra ?? [])]) if (item.Id && !unique.has(item.Id)) unique.set(item.Id, item)
+    // A single (an album holding just that one song) comes up twice, as album and as song; the song stays, as it
+    // names all its artists.
+    const songAlbums = new Set([...unique.values()].flatMap((item) => (item.Type === 'Audio' && item.AlbumId ? [item.AlbumId] : [])))
+    for (const [id, item] of unique) if (item.Type === 'MusicAlbum' && songAlbums.has(id) && item.ChildCount === 1) unique.delete(id)
     return rankResults([...unique.values()], term, affinity.data)
   }, [search.data, extra, term, affinity.data])
   return { ...search, data }

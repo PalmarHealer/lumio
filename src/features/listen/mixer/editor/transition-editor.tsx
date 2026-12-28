@@ -622,7 +622,7 @@ export function TransitionEditor({ initial, aMix, bMix, aTitle, bTitle, aDuratio
   const contentWidth = LABEL_W + width
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div data-own-keys className="flex min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-1">
         <Button
           size="icon"

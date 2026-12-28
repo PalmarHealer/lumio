@@ -125,11 +125,14 @@ function WrappedStory({ year }: { year: number }) {
     (state as { fromList?: boolean } | null)?.fromList
       ? void navigate(-1)
       : void navigate('/listen/wrapped', { replace: true, state: { keepScroll: true }, preventScrollReset: true })
-  if (wrapped.isLoading || previous.isLoading || !wrapped.data) {
+  // "Nothing that year" kept from an earlier visit (before the year's Wrapped was ready, say) is only believed once the
+  // server has answered again: until then it is still loading, not empty.
+  const loading = wrapped.isLoading || (!wrapped.data && wrapped.isFetching)
+  if (loading || previous.isLoading || !wrapped.data) {
     return (
       <StoryFrame onClose={close} closeLabel={t.close} style={paletteStyle(LOOKS[0]!.palettes[0]!)}>
         <div className="grid h-full place-items-center p-8 text-center">
-          {wrapped.isLoading ? <IconLoader2 className="size-8 animate-spin" /> : <p className="text-lg font-bold">{wrapped.isError ? t.unavailable : t.nothing(year)}</p>}
+          {loading || previous.isLoading ? <IconLoader2 className="size-8 animate-spin" /> : <p className="text-lg font-bold">{wrapped.isError ? t.unavailable : t.nothing(year)}</p>}
         </div>
       </StoryFrame>
     )
@@ -145,8 +148,11 @@ function StoryFrame({ onClose, closeLabel, style, top, children }: { onClose: ()
     return () => window.removeEventListener('keydown', key)
   })
   return createPortal(
-    <div className="fixed inset-0 z-[100] grid place-items-center bg-black/90 animate-in fade-in-0 duration-300">
-      <div className="relative h-dvh w-full overflow-hidden transition-[background,color] duration-700 select-none sm:h-[min(92dvh,52rem)] sm:w-auto sm:aspect-[9/16] sm:rounded-2xl sm:shadow-2xl" style={style}>
+    // In the desktop app without a frame the window's own buttons sit over the top right: the story starts below them,
+    // and the strip they sit in still moves the window.
+    <div data-own-keys className="story-backdrop fixed inset-0 z-[100] grid place-items-center bg-black/90 animate-in fade-in-0 duration-300">
+      <div data-titlebar aria-hidden className="story-titlebar absolute inset-x-0 top-0 hidden" />
+      <div className="relative h-full w-full overflow-hidden transition-[background,color] duration-700 select-none sm:h-[min(calc(100%-4rem),52rem)] sm:w-auto sm:aspect-[9/16] sm:rounded-2xl sm:shadow-2xl" style={style}>
         {children}
         <div className="absolute inset-x-0 top-0 z-30 space-y-3 px-3 pt-[max(0.75rem,var(--safe-top))]">
           {top}

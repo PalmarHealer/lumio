@@ -15,6 +15,7 @@ import { playerBarMessages } from './messages'
 import { connectMusicPlayer, onQueued, setArtworkResolver, setAutoplayProvider, useMusic } from './music-player'
 import { continuation } from '../radio'
 import { useLibraryImportSync } from '../library-import-state'
+import { useMusicKeys } from './music-keys'
 
 /** How many of the next tracks get their pictures, artist and lyrics loaded ahead. */
 const AHEAD_ASSETS = 2
@@ -40,6 +41,7 @@ export function MusicPlayerHost() {
 
   // What the Spotify import still waits for is looked for as Jellyfin gets new music.
   useLibraryImportSync(api ?? undefined, userId)
+  useMusicKeys()
 
   // What the next tracks will show is fetched ahead: covers in the sizes the player and the side panel use, the
   // artist (with their picture) and the lyrics. When a track starts, its page and panel are ready at once.

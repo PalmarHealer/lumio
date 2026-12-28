@@ -72,7 +72,8 @@ export function useWrappedYears() {
   const request = useLumioFetch()
   return useQuery({
     queryKey: ['wrapped', session.userId, 'years'],
-    staleTime: 10 * 60_000,
+    // No years yet is asked again every time (the year's Wrapped comes out on a day, mid-session).
+    staleTime: (query) => (query.state.data?.length ? 10 * 60_000 : 0),
     queryFn: async () => {
       const response = await request(`/me/wrapped?tz=${encodeURIComponent(timeZone())}`)
       if (!response.ok) throw new Error('Lumio server unavailable')
@@ -87,7 +88,8 @@ export function useWrapped(year: number) {
   const request = useLumioFetch()
   return useQuery({
     queryKey: ['wrapped', session.userId, year],
-    staleTime: 10 * 60_000,
+    // "Nothing" (or "not yet") is asked again every time.
+    staleTime: (query) => (query.state.data ? 10 * 60_000 : 0),
     retry: false,
     queryFn: async () => {
       const response = await request(`/me/wrapped/${year}?tz=${encodeURIComponent(timeZone())}`)

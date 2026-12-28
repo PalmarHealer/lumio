@@ -555,6 +555,14 @@ html[data-frameless] [data-titlebar] :is(a, button, input, select, textarea, lab
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+/* Full-window stories (Wrapped) start below the window buttons; the strip above them moves the window. */
+html[data-frameless] .story-backdrop {
+  padding-top: env(titlebar-area-height, 56px);
+}
+html[data-frameless] .story-titlebar {
+  display: block;
+  height: env(titlebar-area-height, 56px);
+}
 html[data-frameless] [data-titlebar-inset] {
   padding-right: max(1rem, calc(var(--titlebar-right) + 0.5rem)) !important;
 }

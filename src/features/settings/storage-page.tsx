@@ -10,6 +10,7 @@ import { appCacheBytes, clearAppCaches } from '@/lib/app-cache'
 import { getLocaleTag, useLocale, useMessages, type Locale } from '@/lib/i18n'
 import { QUALITY_OPTIONS, qualityLabel } from '@/features/player/labels'
 import { networkTypeKnown, useCellular } from '@/lib/network'
+import { DataLocationSection } from './data-location-section'
 import { Section, SelectField, SettingsPage, SwitchField } from './fields'
 import { DEFAULT_SETTINGS, useLocalSettings } from './local-settings'
 import { playbackMessages } from './messages'
@@ -63,6 +64,7 @@ export function DownloadsPage() {
           <StorageOverview />
         </Section>
       )}
+      <DataLocationSection />
       {networkTypeKnown() && <MobileDataSection />}
       {pairs.flatMap(([videoPart, musicPart]) => (listen ? [musicPart, videoPart] : [videoPart, musicPart]))}
     </SettingsPage>

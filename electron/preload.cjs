@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('lumioDesktop', {
   applyUpdate: () => ipcRenderer.invoke('desktop:apply-update'),
   checkUpdate: () => ipcRenderer.invoke('desktop:check-update'),
   getVersion: () => ipcRenderer.invoke('desktop:version'),
+  getDataLocation: () => ipcRenderer.invoke('desktop:data-location'),
+  moveData: (options) => ipcRenderer.invoke('desktop:move-data', options),
   onUpdateReady: (handler) => {
     const listener = (_event, update) => handler(update)
     ipcRenderer.on('desktop:update-ready', listener)

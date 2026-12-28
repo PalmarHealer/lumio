@@ -16,6 +16,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { dirname, join, normalize, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { applyDataLocation, chooseDataLocation, cleanupOldData, dataLocation, runPendingMove } from './data-location.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DIST = join(HERE, 'dist')
@@ -70,7 +71,19 @@ function applyAutostart(settings) {
   app.setLoginItemSettings({ openAtLogin: settings.autostart, args })
 }
 
+const writeSettings = (next) => writeFileSync(settingsFile(), JSON.stringify(next, null, 2))
+// Where the data lives (a chosen folder, or the user folder): set before Electron is ready.
+applyDataLocation(readSettings())
+
 ipcMain.handle('desktop:settings', () => readSettings())
+ipcMain.handle('desktop:data-location', () => dataLocation())
+ipcMain.handle('desktop:move-data', (event, options) =>
+  chooseDataLocation(BrowserWindow.fromWebContents(event.sender), { toDefault: !!options?.toDefault }, readSettings(), writeSettings, () => {
+    quitting = true
+    app.relaunch()
+    app.quit()
+  }),
+)
 ipcMain.handle('desktop:set-settings', (_event, patch) => {
   const next = { ...readSettings(), ...patch }
   writeFileSync(settingsFile(), JSON.stringify(next, null, 2))
@@ -329,7 +342,15 @@ ipcMain.handle('desktop:apply-update', () => {
 
 app.on('second-instance', showWindow)
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // A move of the data noted last time: done now, before anything reads it; then a restart on the new folder.
+  const move = await runPendingMove(readSettings(), writeSettings)
+  if (move.restart) {
+    quitting = true
+    app.relaunch()
+    app.exit(0)
+    return
+  }
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) =>
     callback(isOwn(details.requestingUrl) && PERMISSIONS.has(permission)),
   )
@@ -345,6 +366,9 @@ app.whenReady().then(() => {
   // Started with the system and set to start hidden: only the tray (the page loads, so music can be started from it).
   const hidden = process.argv.includes('--hidden')
   const created = createWindow({ show: !hidden })
+  move.close()
+  // Moved last time: the old copy goes now that Lumio runs on the new folder.
+  cleanupOldData(readSettings, writeSettings)
   if (app.isPackaged) created.webContents.once('did-finish-load', () => void checkForUpdate())
   app.on('activate', showWindow)
 })

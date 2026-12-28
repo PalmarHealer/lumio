@@ -44,6 +44,13 @@ interface LumioDesktop {
   checkUpdate?(): Promise<UpdateCheck>
   /** The app's version. Older apps lack it. */
   getVersion?(): Promise<string>
+  /** Where Lumio's data (downloads, caches, the page's storage) lives. Older apps lack it. */
+  getDataLocation?(): Promise<{ path: string; isDefault: boolean; drive: 'ssd' | 'hdd' | null }>
+  /**
+   * Picks a new folder for the data (or the default one), asks, and restarts to move it there; says why not, or that
+   * it was cancelled. Older apps lack it.
+   */
+  moveData?(options: { toDefault?: boolean }): Promise<{ error?: string; cancelled?: boolean }>
   /** The window was minimized or hidden in the tray. Older apps lack it. */
   onWindowHidden?(handler: () => void): () => void
 }

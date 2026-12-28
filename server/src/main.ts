@@ -2592,6 +2592,28 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     }
   }
 
+  // GET /me/imports/:source/unmatched: the imported songs the library didn't have (one per song). POST
+  // /me/imports/:source/rematch {matches: [{key, itemId, albumId}]}: the app found some of them since; their plays
+  // point to the library's songs from now on.
+  const importsMatch = path.match(/^\/me\/imports\/([a-z]+)\/(unmatched|rematch)$/)
+  if (importsMatch) {
+    const [, source, action] = importsMatch as unknown as [string, string, string]
+    if (!IMPORT_SOURCES.has(source)) return send(response, 404, { error: 'Unknown service' })
+    if (action === 'unmatched' && request.method === 'GET') return send(response, 200, store.unmatchedImports(me.id, source))
+    if (action === 'rematch' && request.method === 'POST') {
+      const body = await readJson<{ matches?: unknown }>(request, IMPORT_BODY_LIMIT).catch(() => null)
+      if (!Array.isArray(body?.matches) || body.matches.length > 20_000) return send(response, 400, { error: 'Bad matches' })
+      const id = (value: unknown) => (typeof value === 'string' && /^[0-9a-f]{32}$/i.test(value) ? value : undefined)
+      const matches = (body.matches as Array<Record<string, unknown>>).flatMap((raw) => {
+        const key = typeof raw?.key === 'string' && raw.key.startsWith(`${source}:`) ? raw.key.slice(0, 200) : undefined
+        const itemId = id(raw?.itemId)
+        return key && itemId ? [{ key, itemId, albumId: id(raw.albumId) }] : []
+      })
+      return send(response, 200, { changed: store.rematchImports(me.id, source, matches) })
+    }
+    return send(response, 405, { error: 'Method not allowed' })
+  }
+
   // GET /me/library-imports/:source: what someone brought over from a service's library (found or still missing).
   // POST {items: [...]}: adds or updates entries (the app found them, placed a playlist's songs). DELETE: all of them,
   // or with ?kind=&id= one (a greyed-out entry removed).

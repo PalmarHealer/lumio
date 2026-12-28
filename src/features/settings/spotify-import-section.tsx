@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { useAuthedSession } from '@/features/auth/session'
 import { useLumioFetch } from '@/features/social/social'
-import { importSpotify, removeSpotifyImport, spotifyImportSummary, type ImportStep } from '@/features/listen/spotify-import'
+import { importSpotify, rematchSpotify, removeSpotifyImport, spotifyImportSummary, type ImportStep } from '@/features/listen/spotify-import'
 import { defineMessages, getLocaleTag, useLocale, useMessages } from '@/lib/i18n'
 import { Row, Section } from './fields'
 import { useBranding } from '@/features/admin/branding'
@@ -26,6 +26,9 @@ export const listeningHistoryMessages = defineMessages({
     remove: 'Entfernen',
     imported: (count: string, from: string, to: string) => `${count} Wiedergaben von ${from} bis ${to}`,
     inLibrary: (percent: number) => `${percent} % der Songs sind in deiner Bibliothek.`,
+    rematch: 'Neu abgleichen',
+    rematchHint: 'Sucht die übrigen Songs noch einmal in der Bibliothek (sie wächst ja).',
+    rematched: (n: string) => (n === '0' ? 'Keine weiteren Songs gefunden.' : `${n} weitere Songs gefunden.`),
     nothing: 'Noch nichts importiert.',
     reading: (done: number, total: number) => `Dateien lesen … ${done} von ${total}`,
     library: (done: number, total: number) => `Mit deiner Bibliothek abgleichen … ${done} von ${total} Songs`,
@@ -54,6 +57,9 @@ export const listeningHistoryMessages = defineMessages({
     remove: 'Remove',
     imported: (count: string, from: string, to: string) => `${count} plays from ${from} to ${to}`,
     inLibrary: (percent: number) => `${percent}% of the songs are in your library.`,
+    rematch: 'Match again',
+    rematchHint: 'Looks for the other songs in the library once more (it keeps growing).',
+    rematched: (n: string) => (n === '0' ? 'No more songs found.' : `${n} more songs found.`),
     nothing: 'Nothing imported yet.',
     reading: (done: number, total: number) => `Reading files … ${done} of ${total}`,
     library: (done: number, total: number) => `Matching your library … ${done} of ${total} songs`,
@@ -100,6 +106,18 @@ export function ListeningHistorySection() {
       toast.success(t.done(number.format(result.plays)))
     } catch (error) {
       toast.error(error instanceof Error && error.message === 'no-history' ? t.noHistory : t.failed)
+    } finally {
+      setStep(null)
+      refresh()
+    }
+  }
+
+  const rematch = async () => {
+    setStep({ step: 'library', done: 0, total: 1 })
+    try {
+      toast.success(t.rematched(number.format(await rematchSpotify(api, session.userId, request, setStep))))
+    } catch {
+      toast.error(t.failed)
     } finally {
       setStep(null)
       refresh()
@@ -160,6 +178,11 @@ export function ListeningHistorySection() {
                   <IconBrandSpotify />
                   {data?.count ? t.again : t.choose}
                 </Button>
+                {!!data?.count && data.matched < data.count && (
+                  <Button size="sm" variant="outline" title={t.rematchHint} onClick={() => void rematch()}>
+                    {t.rematch}
+                  </Button>
+                )}
                 {!!data?.count && (
                   <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
                     {t.remove}

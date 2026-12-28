@@ -322,6 +322,29 @@ export async function importSpotify(api: Api, userId: string, request: LumioFetc
   return { plays: plays.length, matched, first, last }
 }
 
+/**
+ * Looks again for the imported songs the library didn't have at the time (it has grown since): the server lists them,
+ * the library is searched as on importing, and the plays of the songs found point to them from then on. Returns how
+ * many songs were found.
+ */
+export async function rematchSpotify(api: Api, userId: string, request: LumioFetch, onStep: (step: ImportStep) => void): Promise<number> {
+  const response = await request('/me/imports/spotify/unmatched')
+  if (!response.ok) throw new Error('Lumio server unavailable')
+  const missing = (await response.json()) as Array<{ key: string; title: string; artist: string | null; album: string | null }>
+  if (!missing.length) return 0
+  const find = songFinder(await librarySongs(api, userId, onStep))
+  const matches = missing.flatMap((song) => {
+    const found = song.artist ? find(song.title, song.artist, song.album ?? undefined) : undefined
+    return found ? [{ key: song.key, itemId: found.id, albumId: found.albumId }] : []
+  })
+  for (let start = 0; start < matches.length; start += 5000) {
+    onStep({ step: 'uploading', done: start, total: matches.length })
+    const sent = await request('/me/imports/spotify/rematch', { method: 'POST', body: JSON.stringify({ matches: matches.slice(start, start + 5000) }) })
+    if (!sent.ok) throw new Error('upload')
+  }
+  return matches.length
+}
+
 export async function spotifyImportSummary(request: LumioFetch): Promise<ImportSummary> {
   const response = await request('/me/imports/spotify')
   if (!response.ok) throw new Error('Lumio server unavailable')

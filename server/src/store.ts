@@ -482,6 +482,31 @@ export class Store {
     return { count: row.count, first: row.first, last: row.last, matched: row.matched ?? 0 }
   }
 
+  /** The imported songs not found in the library yet (one entry per song), to look for them again. */
+  unmatchedImports(userId: string, source: string) {
+    return this.db
+      .prepare(
+        `SELECT item_key AS key, MIN(title) AS title, MIN(artist) AS artist, MIN(album) AS album FROM plays
+         WHERE user_id = ? AND source = ? AND kind = 'audio' AND item_key LIKE ? GROUP BY item_key`,
+      )
+      .all(userId, `import:${source}`, `${source}:%`) as Array<{ key: string; title: string; artist: string | null; album: string | null }>
+  }
+
+  /** Points imported plays of a song to the library's song, now that the library has it. Returns how many changed. */
+  rematchImports(userId: string, source: string, matches: Array<{ key: string; itemId: string; albumId?: string }>) {
+    const statement = this.db.prepare('UPDATE plays SET item_key = ?, context_id = COALESCE(?, context_id) WHERE user_id = ? AND source = ? AND item_key = ?')
+    let changed = 0
+    this.db.exec('BEGIN')
+    try {
+      for (const match of matches) changed += Number(statement.run(match.itemId, match.albumId ?? null, userId, `import:${source}`, match.key).changes)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    return changed
+  }
+
   deleteImported(userId: string, source: string) {
     this.db.prepare('DELETE FROM plays WHERE user_id = ? AND source = ?').run(userId, `import:${source}`)
   }

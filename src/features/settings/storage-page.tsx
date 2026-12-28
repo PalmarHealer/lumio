@@ -152,7 +152,7 @@ function VideoCacheSection() {
         label={t.cacheSizeLabel}
         hint={t.videoCacheSizeHint}
         value={settings.videoCacheGb}
-        options={[2, 5, 10, 20, 50].map((gb) => ({ value: gb, label: `${gb} GB` }))}
+        options={[2, 5, 10, 20, 50, 100].map((gb) => ({ value: gb, label: `${gb} GB` }))}
         onChange={(value) => {
           update({ videoCacheGb: value })
           void trimVideos(value * GB)
@@ -189,7 +189,7 @@ function MusicCacheSection() {
         label={t.cacheSizeLabel}
         hint={t.cacheSizeHint}
         value={settings.musicCacheMb}
-        options={[256, 512, 1024, 2048, 5120, 10240, 20480, 51200].map((mb) => ({ value: mb, label: mb >= 1024 ? `${number.format(mb / 1024)} GB` : `${mb} MB` }))}
+        options={[256, 512, 1024, 2048, 5120, 10240, 20480, 51200, 102400].map((mb) => ({ value: mb, label: mb >= 1024 ? `${number.format(mb / 1024)} GB` : `${mb} MB` }))}
         onChange={(value) => {
           update({ musicCacheMb: value })
           trimAudioCache({ maxBytes: value * MB, keepOftenPlayed: settings.musicKeepOften })

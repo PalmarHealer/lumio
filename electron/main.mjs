@@ -25,6 +25,11 @@ const RELEASES = 'https://api.github.com/repos/PalmarHealer/lumio/releases/lates
 const TITLE_BAR_HEIGHT = 56
 const german = () => app.getLocale().startsWith('de')
 
+// Windows: Chromium hands playing video to the graphics card as a separate layer (DirectComposition overlays). On some
+// setups (a second monitor, a portrait one) the page drawn over it then flickers away: the controls vanish while still
+// clickable, and the desktop shows through. Without the overlay layer the video is drawn with the page.
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-direct-composition-video-overlays')
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ])
